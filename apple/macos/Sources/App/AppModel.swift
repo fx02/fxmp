@@ -1,0 +1,219 @@
+// The app's state on the main thread: FxmpCore's calls run on a background
+// queue, its events arrive here and the views observe the topics they show.
+
+import AppKit
+
+/// Receives the core's events on its threads and hands them to the main thread.
+final class Sink: EventSink, @unchecked Sendable {
+    /// Set once the model exists; events that come earlier wait on the main queue.
+    weak var model: AppModel?
+
+    func event(name: String, json: String) {
+        DispatchQueue.main.async { self.model?.handle(event: name, json: json) }
+    }
+
+    func alert(text: String) {
+        DispatchQueue.main.async { UI.showError(text) }
+    }
+
+    func notify(title: String, body: String) {
+        DispatchQueue.main.async {
+            let note = NSUserNotification()
+            note.title = title
+            note.informativeText = body
+            NSUserNotificationCenter.default.deliver(note)
+        }
+    }
+}
+
+enum Topic {
+    case nowPlaying, position, status, libraries, genres, playlist, scan, volume, language
+}
+
+final class AppModel {
+    let core: FxmpCore
+    private let queue = DispatchQueue(label: "hr.pvt.fxmp.native.core", qos: .userInitiated, attributes: .concurrent)
+    private let localesFolder: URL
+
+    private(set) var l10n: L10n
+    private(set) var nowPlaying: NowPlaying?
+    private(set) var position: PositionPayload?
+    private(set) var status: StatusPayload?
+    private(set) var libraries: [LibraryInfo] = []
+    private(set) var volume: Float = 1
+    private(set) var scanning = false
+    /// The scan's progress, or how the last scan ended.
+    private(set) var scanText = ""
+
+    private struct Observer {
+        weak var owner: AnyObject?
+        let topics: [Topic]
+        let callback: () -> Void
+    }
+    private var observers: [Observer] = []
+
+    init(core: FxmpCore, localesFolder: URL, language: String, volume: Float) {
+        self.core = core
+        self.localesFolder = localesFolder
+        self.l10n = L10n(lang: L10n.languages.contains(language) ? language : "en", folder: localesFolder)
+        self.volume = volume
+    }
+
+    func t(_ key: String, _ params: [String: Any] = [:]) -> String { l10n.t(key, params) }
+
+    /// Calls `callback` on the main thread when one of `topics` changes, as long
+    /// as `owner` lives.
+    func observe(_ owner: AnyObject, _ topics: [Topic], _ callback: @escaping () -> Void) {
+        observers.append(Observer(owner: owner, topics: topics, callback: callback))
+    }
+
+    private func changed(_ topic: Topic) {
+        observers.removeAll { $0.owner == nil }
+        for observer in observers where observer.topics.contains(topic) {
+            observer.callback()
+        }
+    }
+
+    // MARK: calls
+
+    /// Runs `work` off the main thread; `done` gets its result on the main thread.
+    /// A failure is shown to the user unless `failed` takes it.
+    func run<T>(_ work: @escaping (FxmpCore) throws -> T,
+                done: @escaping (T) -> Void = { _ in },
+                failed: ((String) -> Void)? = nil) {
+        let core = self.core
+        queue.async {
+            do {
+                let value = try work(core)
+                DispatchQueue.main.async { done(value) }
+            } catch {
+                let text = AppModel.message(error)
+                NSLog("fxmp: %@", text)
+                DispatchQueue.main.async {
+                    if let failed = failed { failed(text) } else { UI.showError(text) }
+                }
+            }
+        }
+    }
+
+    static func message(_ error: Error) -> String {
+        if let error = error as? FxmpError {
+            switch error {
+            case let .Failed(message), let .InvalidArgument(message), let .Panic(message):
+                return message
+            }
+        }
+        return error.localizedDescription
+    }
+
+    /// Loads what the views show at start.
+    func loadInitial() {
+        run({ try $0.nowPlaying() }, done: { self.setNowPlaying($0) })
+        run({ try $0.connectionStatus() }, done: { self.setStatus($0) })
+        run({ try $0.scanStatus() }, done: { json in
+            if let scan = JSON.optional(ScanStatus.self, json), scan.scanning {
+                self.scanning = true
+                self.scanText = Texts.scanProgressText(scan.progress, self.l10n)
+                self.changed(.scan)
+            }
+        })
+        reloadLibraries()
+    }
+
+    /// Whether any library has somewhere to read from (the first one may have
+    /// no server yet).
+    var hasServer: Bool {
+        libraries.contains { library in
+            if case let .smb(primary, _) = library.source {
+                return !primary.host.trimmingCharacters(in: .whitespaces).isEmpty
+            }
+            return true
+        }
+    }
+
+    func reloadLibraries() {
+        run({ try $0.libraries() }, done: { json in
+            self.libraries = (try? JSON.decode([LibraryInfo].self, json)) ?? []
+            self.changed(.libraries)
+            // The status line names libraries from this list.
+            self.changed(.status)
+        })
+    }
+
+    func togglePause() { run({ try $0.togglePause() }) }
+    func next() { run({ try $0.next() }) }
+    func previous() { run({ try $0.previous() }) }
+    func seek(_ ms: UInt64) { run({ try $0.seek(ms: ms) }) }
+    func retry() { run({ try $0.retryConnection() }) }
+    func startScan() { run({ try $0.startScan() }) }
+    func cancelScan() { run({ try $0.cancelScan() }) }
+
+    func banCurrent() {
+        guard let np = nowPlaying else { return }
+        let track = Texts.trackLabel(artist: np.artist, title: np.title, year: np.year)
+        guard UI.confirm(t("menu.ban_title", ["track": track]), t("menu.ban_text"),
+                         ok: t("menu.ban"), cancel: t("common.cancel"), window: nil) else { return }
+        run({ try $0.banCurrent() })
+    }
+
+    func setVolume(_ value: Float) {
+        volume = value
+        run({ try $0.setVolume(volume: value) })
+    }
+
+    func setLanguage(_ lang: String) {
+        guard lang != l10n.lang else { return }
+        run({ try $0.setLanguage(lang: lang) }, done: {
+            self.l10n = L10n(lang: lang, folder: self.localesFolder)
+            self.changed(.language)
+        })
+    }
+
+    // MARK: events
+
+    func handle(event name: String, json: String) {
+        switch name {
+        case "now-playing":
+            setNowPlaying(json)
+        case "position":
+            position = JSON.optional(PositionPayload.self, json)
+            changed(.position)
+        case "connection-status":
+            setStatus(json)
+        case "scan-progress":
+            scanning = true
+            scanText = Texts.scanProgressText(JSON.optional(ScanProgress.self, json), l10n)
+            changed(.scan)
+        case "scan-done":
+            scanning = false
+            scanText = JSON.optional(ScanDone.self, json).map { Texts.scanDoneText($0, l10n) } ?? ""
+            changed(.scan)
+            reloadLibraries()
+        case "genres-changed":
+            changed(.genres)
+        case "playlist-changed":
+            changed(.playlist)
+        case "libraries-changed":
+            reloadLibraries()
+        case "audio-changed":
+            if let audio = JSON.optional(AudioPayload.self, json) {
+                volume = audio.volume
+                changed(.volume)
+            }
+        default:
+            break
+        }
+    }
+
+    private func setNowPlaying(_ json: String) {
+        nowPlaying = JSON.optional(NowPlaying.self, json)
+        if position?.id != nowPlaying?.id { position = nil }
+        changed(.nowPlaying)
+        changed(.playlist)
+    }
+
+    private func setStatus(_ json: String) {
+        status = JSON.optional(StatusPayload.self, json)
+        changed(.status)
+    }
+}

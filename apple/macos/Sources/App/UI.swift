@@ -1,0 +1,131 @@
+// Small AppKit helpers: controls made in code (no nibs), layout with stack views.
+
+import AppKit
+
+enum UI {
+    static func label(_ text: String = "", size: CGFloat = 0, bold: Bool = false,
+                      color: NSColor = .labelColor) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        let points = size > 0 ? size : NSFont.systemFontSize
+        field.font = bold ? NSFont.boldSystemFont(ofSize: points) : NSFont.systemFont(ofSize: points)
+        field.textColor = color
+        field.lineBreakMode = .byTruncatingTail
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    /// A label that wraps onto more lines.
+    static func wrapping(_ text: String = "", color: NSColor = .secondaryLabelColor) -> NSTextField {
+        let field = NSTextField(wrappingLabelWithString: text)
+        field.textColor = color
+        // Without a width to wrap at, its first layout asks for a very tall label.
+        field.preferredMaxLayoutWidth = 560
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    static func button(_ title: String, _ target: AnyObject?, _ action: Selector, tip: String? = nil) -> NSButton {
+        let button = NSButton(title: title, target: target, action: action)
+        button.bezelStyle = .rounded
+        button.toolTip = tip
+        return button
+    }
+
+    static func checkbox(_ title: String, _ target: AnyObject?, _ action: Selector?) -> NSButton {
+        NSButton(checkboxWithTitle: title, target: target, action: action)
+    }
+
+    static func row(_ views: [NSView], spacing: CGFloat = 8) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = spacing
+        return stack
+    }
+
+    static func column(_ views: [NSView], spacing: CGFloat = 8) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        return stack
+    }
+
+    /// Pins `child` to the edges of `parent`, inset by `inset`.
+    static func fill(_ parent: NSView, with child: NSView, inset: CGFloat = 0) {
+        child.translatesAutoresizingMaskIntoConstraints = false
+        parent.addSubview(child)
+        NSLayoutConstraint.activate([
+            child.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: inset),
+            child.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -inset),
+            child.topAnchor.constraint(equalTo: parent.topAnchor, constant: inset),
+            child.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -inset),
+        ])
+    }
+
+    /// A view-based table in a scroll view, without a header; column `flexible`
+    /// takes the width the others leave.
+    static func table(columns: [(id: String, width: CGFloat)], flexible: String) -> (NSScrollView, NSTableView) {
+        let table = NSTableView()
+        for column in columns {
+            let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.id))
+            tableColumn.width = column.width
+            tableColumn.minWidth = min(column.width, 40)
+            tableColumn.resizingMask = column.id == flexible ? .autoresizingMask : .userResizingMask
+            table.addTableColumn(tableColumn)
+        }
+        table.headerView = nil
+        table.usesAlternatingRowBackgroundColors = true
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        return (scroll, table)
+    }
+
+    /// A reusable text cell for `table`.
+    static func cell(_ table: NSTableView, _ id: String, _ text: String,
+                     bold: Bool = false, color: NSColor = .labelColor, alignRight: Bool = false) -> NSTableCellView {
+        let identifier = NSUserInterfaceItemIdentifier("cell." + id)
+        let view: NSTableCellView
+        if let reused = table.makeView(withIdentifier: identifier, owner: nil) as? NSTableCellView {
+            view = reused
+        } else {
+            view = NSTableCellView()
+            view.identifier = identifier
+            let field = label()
+            field.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(field)
+            view.textField = field
+            NSLayoutConstraint.activate([
+                field.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
+                field.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -2),
+                field.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            ])
+        }
+        let field = view.textField!
+        field.stringValue = text
+        field.font = bold ? NSFont.boldSystemFont(ofSize: NSFont.systemFontSize) : NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        field.textColor = color
+        field.alignment = alignRight ? .right : .left
+        return view
+    }
+
+    /// Asks a yes/no question; true for the first button.
+    static func confirm(_ title: String, _ text: String, ok: String, cancel: String, window: NSWindow?) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: ok)
+        alert.addButton(withTitle: cancel)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    static func showError(_ text: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = text
+        alert.runModal()
+    }
+}
