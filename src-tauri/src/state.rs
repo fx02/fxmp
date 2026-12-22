@@ -68,6 +68,7 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             Ok((dirs.path().app_config_dir()?, dirs.path().app_data_dir()?))
         }),
         credentials: None,
+        fixed_dirs: false,
     };
     #[cfg(mobile)]
     {

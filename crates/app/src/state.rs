@@ -203,6 +203,10 @@ pub struct Platform {
     /// The password store, given the data folder (after any migration); `None`:
     /// the OS keychain.
     pub credentials: Option<CredentialsFn>,
+    /// Exactly these folders and this password store: no debug build's data
+    /// folder, no portable copy and no migration from SMB Music Player (the
+    /// native apps, which have their own data).
+    pub fixed_dirs: bool,
 }
 
 /// See [`Platform::default_dirs`].
@@ -216,7 +220,13 @@ impl AppState {
         host: Arc<dyn Host>,
         platform: Platform,
     ) -> Result<Arc<AppState>, Box<dyn std::error::Error>> {
-        let dev_dir = devdata::current();
+        let fixed = platform.fixed_dirs;
+        let dev_dir = if fixed { None } else { devdata::current() };
+        let portable_dir = if fixed {
+            None
+        } else {
+            crate::portable::current()
+        };
         let (config_dir, data_dir) = match &dev_dir {
             Some(dir) => {
                 log::warn!(
@@ -227,7 +237,7 @@ impl AppState {
                 );
                 (dir.clone(), dir.clone())
             }
-            None => match crate::portable::current() {
+            None => match portable_dir.clone() {
                 Some(dir) => {
                     log::info!("portable: data in {}", dir.display());
                     (dir.clone(), dir)
@@ -235,7 +245,7 @@ impl AppState {
                 None => (platform.default_dirs)()?,
             },
         };
-        let portable = dev_dir.is_none() && crate::portable::current().is_some();
+        let portable = dev_dir.is_none() && portable_dir.is_some();
         // The first start after SMB Music Player brings its data over (once); a
         // portable copy starts with its own folder.
         let dev = dev_dir.is_some();
@@ -245,7 +255,7 @@ impl AppState {
         } else {
             None
         };
-        let source = if portable {
+        let source = if portable || fixed {
             migrate::Source::Skip
         } else {
             migrate::source(debug, dev, dev_from)
