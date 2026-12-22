@@ -7,11 +7,14 @@
 //! Every method blocks: call it off the main thread. A panic in Rust comes back
 //! as [`FxmpError::Panic`], never across the FFI boundary.
 
+use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use fxmp_app::credentials::{self, CredentialStore, Keychain};
+use fxmp_app::logfile::LogSink;
 use fxmp_app::state::Platform;
 use fxmp_app::{devdata, migrate, App, Host};
 use serde::de::DeserializeOwned;
@@ -379,6 +382,106 @@ impl FxmpCore {
     pub fn unban(&self, id: i64) -> Res<()> {
         guard(|| self.app.unban(id).map_err(failed))
     }
+
+    /// Switches the language of the core's texts ("en", "hr") and saves it.
+    pub fn set_language(&self, lang: String) -> Res<()> {
+        guard(|| self.app.set_language(lang).map_err(failed))
+    }
+}
+
+/// Where the log goes: stderr, and `fxmp.log` in the folder once attached.
+static LOG_SINK: OnceLock<LogSink> = OnceLock::new();
+static LOGGER: AppleLogger = AppleLogger;
+
+/// The `log` output of the core (and its crates): `info`, `smb` only from `warn`.
+struct AppleLogger;
+
+impl AppleLogger {
+    fn wanted(target: &str, level: log::Level) -> bool {
+        let noisy = target == "smb" || target.starts_with("smb::");
+        level
+            <= if noisy {
+                log::Level::Warn
+            } else {
+                log::Level::Info
+            }
+    }
+}
+
+impl log::Log for AppleLogger {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        Self::wanted(metadata.target(), metadata.level())
+    }
+
+    fn log(&self, record: &log::Record) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let Some(sink) = LOG_SINK.get() else { return };
+        let line = format!(
+            "[{} {:<5} {}] {}\n",
+            utc_timestamp(SystemTime::now()),
+            record.level(),
+            record.target(),
+            record.args()
+        );
+        let mut sink = sink.clone();
+        let _ = sink.write_all(line.as_bytes());
+    }
+
+    fn flush(&self) {
+        if let Some(sink) = LOG_SINK.get() {
+            let _ = sink.clone().flush();
+        }
+    }
+}
+
+/// `time` as "2026-12-22T09:05:03Z" (UTC).
+fn utc_timestamp(time: SystemTime) -> String {
+    let secs = time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest / 60 % 60,
+        rest % 60
+    )
+}
+
+/// Sends the core's log to stderr and to `fxmp.log` in `log_dir` (created if
+/// missing; rotated at 2 MB). Call once, before [`FxmpCore::new`]; a second call
+/// moves the file. Returns the log file's path.
+#[uniffi::export]
+pub fn init_logging(log_dir: String) -> Res<String> {
+    guard(|| {
+        let dir = PathBuf::from(&log_dir);
+        if !dir.is_absolute() {
+            return Err(FxmpError::InvalidArgument {
+                message: format!("the log folder must be an absolute path: {log_dir}"),
+            });
+        }
+        let sink = LOG_SINK.get_or_init(LogSink::default);
+        let path = sink.attach(&dir).map_err(|e| failed(e.to_string()))?;
+        if log::set_logger(&LOGGER).is_ok() {
+            log::set_max_level(log::LevelFilter::Info);
+        }
+        log::info!(
+            "fxmp native core {} log: {}",
+            env!("CARGO_PKG_VERSION"),
+            path.display()
+        );
+        Ok(path.display().to_string())
+    })
 }
 
 #[cfg(test)]
@@ -423,6 +526,25 @@ mod tests {
             Err(FxmpError::Panic { message }) => assert_eq!(message, "boom"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn timestamps_are_utc_dates() {
+        use std::time::Duration;
+        assert_eq!(utc_timestamp(UNIX_EPOCH), "1970-01-01T00:00:00Z");
+        let t = UNIX_EPOCH + Duration::from_secs(1_797_930_303);
+        assert_eq!(utc_timestamp(t), "2026-12-22T09:05:03Z");
+        let leap = UNIX_EPOCH + Duration::from_secs(951_782_400);
+        assert_eq!(utc_timestamp(leap), "2000-02-29T00:00:00Z");
+    }
+
+    #[test]
+    fn smb_logs_only_warnings() {
+        assert!(AppleLogger::wanted("fxmp_app::state", log::Level::Info));
+        assert!(!AppleLogger::wanted("fxmp_app::state", log::Level::Debug));
+        assert!(!AppleLogger::wanted("smb::session", log::Level::Info));
+        assert!(AppleLogger::wanted("smb", log::Level::Warn));
+        assert!(AppleLogger::wanted("smbx", log::Level::Info));
     }
 
     #[test]

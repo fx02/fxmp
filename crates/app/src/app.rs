@@ -172,4 +172,10 @@ impl App {
     pub fn unban(&self, id: TrackId) -> CmdResult<()> {
         api::unban(&self.state, id)
     }
+
+    /// Switches the language of the core's texts (errors, scan reasons) and
+    /// saves it.
+    pub fn set_language(&self, lang: String) -> CmdResult<()> {
+        api::set_language(&self.state, lang)
+    }
 }
