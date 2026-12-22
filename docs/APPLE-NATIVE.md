@@ -1,7 +1,7 @@
 # Native Apple apps (macOS, iOS): preparation
 
-Status: step 1 done (the logic is in `crates/app`); the native apps are not
-started (decided 2026-12-22).
+Status: steps 1 and 2 done (the logic is in `crates/app`, callable from Swift
+through `crates/apple`); the native apps are not started (decided 2026-12-22).
 
 ## Goal
 
@@ -65,7 +65,8 @@ Old Macs decide the toolkit:
    names and payloads, notifications, a warning box, start at login, menu
    refreshes) and passes a `Platform` (default folders, password store).
 2. Add the UniFFI interface and the XCFramework build script
-   (`scripts/build-apple-core.sh`); a Swift test calls into Rust.
+   (`scripts/build-apple-core.sh`); a Swift test calls into Rust. Done: see
+   "The Swift interface" below.
 3. macOS app (AppKit): player, genres, playlist, settings, menu bar, media
    keys, Keychain. Run it next to the Tauri build until it does everything that
    one does.
@@ -75,19 +76,96 @@ Old Macs decide the toolkit:
 6. Distribution: a signed, notarized macOS app; TestFlight and then the App
    Store for iOS (see the ROADMAP).
 
+## The Swift interface (step 2)
+
+`crates/apple` (`fxmp-apple`, a static library) exports `fxmp_app::App` with
+UniFFI 0.33 proc-macros. The API stays small: plain arguments cross as plain
+types, and every payload crosses as a JSON string, exactly what the web UI gets
+from the Tauri commands and events (Swift decodes it with `Codable`; the field
+names are the Rust ones, `snake_case`).
+
+```swift
+let core = try FxmpCore(
+    config: CoreConfig(dataDir: folder.path, keychainService: "fxmp-native"),
+    sink: sink)                       // an EventSink
+let settings = try core.settings()   // JSON Settings
+try core.playGenres(keys: ["rock"])
+try core.shutdown()                   // on quit: saves playlist and settings
+```
+
+- `FxmpCore(config:sink:)` starts the app; then `settings`, `saveSettings`,
+  `libraries`, `saveLibrary`, `setLibraryEnabled`, `removeLibrary`,
+  `testConnection`, `retryConnection`, `connectionStatus`, `genres`,
+  `playGenres`, `togglePause`, `next`, `previous`, `seek`, `setVolume`,
+  `nowPlaying`, `position`, `playlist`, `playlistRandomize`, `playlistRemove`,
+  `startScan`, `cancelScan`, `scanStatus`, `banCurrent`, `banned`, `unban`,
+  `shutdown`. Ids are `Int64`, indexes and milliseconds `UInt64`.
+- `EventSink` (a Swift class): `event(name:json:)` with the web UI's event
+  names (`now-playing`, `connection-status`, `scan-progress`, `genres-changed`
+  …), `alert(text:)` and `notify(title:body:)`. Called from background threads.
+- Every method `throws FxmpError`: `Failed` (a message for the user),
+  `InvalidArgument` (bad JSON or configuration) or `Panic` (a bug in Rust; a
+  panic never crosses into Swift).
+- Every method blocks: call it off the main thread.
+- Start at login is not offered yet: saving settings with it on saves them and
+  then fails with the "start at login" error; step 3 adds it in Swift.
+
+**Data and passwords during development.** The native app never shares the
+Tauri app's data: `CoreConfig.dataDir` holds settings, catalog and playlist,
+and passwords go to the keychain under `CoreConfig.keychainService`. The core
+refuses the Tauri app's services (`fxmp`, `fxmp-dev`), SMB Music Player's, and
+the folders `hr.pvt.fxmp` and `hr.pvt.smb-music-player`. It also skips what
+only the Tauri app does at start (`Platform::fixed_dirs`): no `SMP_DATA_DIR`
+override, no portable `fxmp-data` folder and no migration from SMB Music
+Player.
+
+**Building.** `scripts/build-apple-core.sh` (needs the `aarch64-apple-darwin`
+and `x86_64-apple-darwin` Rust targets and Xcode):
+
+1. builds `fxmp-apple` in release for both with
+   `MACOSX_DEPLOYMENT_TARGET=10.13`, in `target/apple-10.13` (cargo does not
+   rebuild for another deployment target, so the shared `target` folder would
+   hand over objects the Tauri build made for macOS 12);
+2. joins them with `lipo` and checks the minimum macOS of every object
+   (`otool -l`): x86_64 at most 10.13 (Rust's own standard library is built
+   for 10.12), arm64 11.0, the first macOS for Apple Silicon;
+3. generates the Swift bindings (`uniffi-bindgen`, the workspace crate
+   `crates/uniffi-bindgen`, in library mode);
+4. writes `apple/build/FxmpCore.xcframework` (the static library with
+   `FxmpCoreFFI.h` and its module map) and `apple/Generated/FxmpCore.swift`.
+
+Both outputs are generated and ignored by git: run the script after any change
+to `crates/apple` or `crates/app`. An app links the XCFramework and compiles
+`FxmpCore.swift` into its own module. The library is large (about 230 MB for
+both architectures, unstripped objects of every dependency); the linker keeps
+only what the app uses. The XCFramework has the macOS slice only; the iOS
+slices (`aarch64-apple-ios`, `aarch64-apple-ios-sim`) come with step 4, when
+those Rust targets are installed.
+
+`apple/CoreSmokeTest/run.sh` builds a command-line test against the
+XCFramework for arm64 (macOS 11) and x86_64 (macOS 10.13, run under Rosetta)
+and runs both: a fresh temporary data folder, the keychain service
+`fxmp-native-test` (nothing is written to it), reads of settings, libraries,
+genres, connection, scan and playlist, a refused bad JSON and a refused `fxmp`
+service. It exits 1 on any failure.
+
 ## What is needed
 
 - Xcode (current) and an Apple Developer Program membership for signing,
   notarization, TestFlight and the App Store.
-- `uniffi` in the Rust workspace and the Apple Rust targets
-  (`rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-darwin`),
-  built with `MACOSX_DEPLOYMENT_TARGET=10.13` and `IPHONEOS_DEPLOYMENT_TARGET=12.0`.
+- The Apple Rust targets: the macOS ones are installed; iOS needs
+  `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`, built with
+  `IPHONEOS_DEPLOYMENT_TARGET=12.0`.
 - An old Intel Mac (or a macOS 10.13 virtual machine) to test the minimum.
 
 ## Open questions
 
 - Does the macOS Tauri build stay once the native one is complete, or is it
   replaced?
+- A Swift app for macOS before 10.14.4 carries the Swift runtime; the smoke
+  test is a bare command-line tool and only ran on the current macOS. Whether
+  the core runs on 10.13 is checked by the objects' minimum version so far;
+  a real 10.13 Mac or virtual machine is still to try.
 - How old is "old"? 10.13 is assumed. Going further back (10.12 and older)
   would need an older Xcode and gives up current Swift.
 - Rewrite the core in Swift as well? Possible, but nothing gets older Macs

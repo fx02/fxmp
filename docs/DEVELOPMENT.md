@@ -12,6 +12,14 @@ up in `target/universal-apple-darwin/release/bundle/dmg/`. The Rust version is
 pinned in `rust-toolchain.toml`. The icons are generated with
 `src-tauri/icons/gen_app_icon.py` + `cargo tauri icon`.
 
+### Native Apple core (work in progress)
+
+`scripts/build-apple-core.sh` builds the Rust core for the native macOS app
+(`apple/build/FxmpCore.xcframework`, Swift bindings in `apple/Generated/`,
+both ignored by git); `apple/CoreSmokeTest/run.sh` then checks it from Swift.
+It uses its own data folder and keychain service, never the Tauri app's. See
+[APPLE-NATIVE.md](APPLE-NATIVE.md).
+
 ### Android
 
 Building: JDK 17, the Android SDK with NDK 27 and the Rust Android targets
