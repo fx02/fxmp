@@ -34,6 +34,13 @@ pub enum ConnStatus {
     Unreachable,
     /// Wrong username or password.
     Auth,
+    /// The server answered, but the share or the music folder is not there.
+    NotFound,
+    /// The server did not answer in time.
+    Timeout,
+    /// No route to the server. On macOS also what fxmp gets while it is not
+    /// allowed on the local network (Privacy & Security, Local Network).
+    NoRoute,
     /// A local folder that is not there or cannot be read (a disk not plugged in).
     Missing,
 }
@@ -46,6 +53,9 @@ impl ConnStatus {
             ConnStatus::Secondary => "conn.secondary",
             ConnStatus::Unreachable => "conn.unreachable",
             ConnStatus::Auth => "conn.auth",
+            ConnStatus::NotFound => "conn.notfound",
+            ConnStatus::Timeout => "conn.timeout",
+            ConnStatus::NoRoute => "conn.noroute",
             ConnStatus::Missing => "conn.missing",
         }
     }
@@ -61,7 +71,10 @@ impl ConnStatus {
             ConnStatus::Ok => 0,
             ConnStatus::Secondary => 1,
             ConnStatus::Missing => 2,
-            ConnStatus::Unreachable => 3,
+            ConnStatus::Unreachable
+            | ConnStatus::NotFound
+            | ConnStatus::Timeout
+            | ConnStatus::NoRoute => 3,
             ConnStatus::Auth => 4,
         }
     }
@@ -79,6 +92,51 @@ pub struct LibraryStatus {
     /// As set (blank: the UI shows a default name).
     pub name: String,
     pub status: ConnStatus,
+    /// The server the status is about, when it names a fault of one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed: Option<FailedServer>,
+}
+
+/// The server behind a library's fault, so the UI can say what to fix. No password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FailedServer {
+    /// "primary" or "secondary".
+    pub which: &'static str,
+    pub host: String,
+    pub share: String,
+    pub root: String,
+    pub username: String,
+}
+
+impl FailedServer {
+    fn of(which: Which, cfg: &SmbConfig) -> Self {
+        Self {
+            which: match which {
+                Which::Primary => "primary",
+                Which::Secondary => "secondary",
+            },
+            host: cfg.host.clone(),
+            share: cfg.share.clone(),
+            root: cfg.root.clone(),
+            username: cfg.username.clone(),
+        }
+    }
+}
+
+/// A library check's outcome: its status and the server it is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Probe {
+    pub status: ConnStatus,
+    pub failed: Option<FailedServer>,
+}
+
+impl From<ConnStatus> for Probe {
+    fn from(status: ConnStatus) -> Self {
+        Self {
+            status,
+            failed: None,
+        }
+    }
 }
 
 /// Payload of the `connection-status` event: the worst status (the dot) and each
@@ -111,14 +169,37 @@ pub fn status_of(
     primary: Result<(), SourceError>,
     secondary: Option<Result<(), SourceError>>,
 ) -> ConnStatus {
-    match primary {
-        Ok(()) => ConnStatus::Ok,
-        Err(SourceError::Auth) => ConnStatus::Auth,
-        Err(_) => match secondary {
-            Some(Ok(())) => ConnStatus::Secondary,
-            Some(Err(SourceError::Auth)) => ConnStatus::Auth,
-            _ => ConnStatus::Unreachable,
-        },
+    verdict(Some(primary), secondary).0
+}
+
+/// The status of a failed server, by its error.
+pub fn error_status(e: &SourceError) -> ConnStatus {
+    match e {
+        SourceError::Auth => ConnStatus::Auth,
+        SourceError::NotFound => ConnStatus::NotFound,
+        SourceError::Timeout => ConnStatus::Timeout,
+        SourceError::NoRoute => ConnStatus::NoRoute,
+        SourceError::Unreachable | SourceError::Io(_) => ConnStatus::Unreachable,
+    }
+}
+
+/// [`status_of`] for a library whose primary may be switched off (`None`), plus the
+/// server the status is about: the one whose fault it reports, or the primary
+/// while the backup stands in for it.
+fn verdict(
+    primary: Option<Result<(), SourceError>>,
+    secondary: Option<Result<(), SourceError>>,
+) -> (ConnStatus, Option<Which>) {
+    use Which::*;
+    match (primary, secondary) {
+        (Some(Ok(())), _) => (ConnStatus::Ok, None),
+        (Some(Err(SourceError::Auth)), _) => (ConnStatus::Auth, Some(Primary)),
+        (Some(Err(_)), Some(Ok(()))) => (ConnStatus::Secondary, Some(Primary)),
+        (Some(Err(_)), Some(Err(SourceError::Auth))) => (ConnStatus::Auth, Some(Secondary)),
+        (Some(Err(e)), _) => (error_status(&e), Some(Primary)),
+        (None, Some(Ok(()))) => (ConnStatus::Ok, None),
+        (None, Some(Err(e))) => (error_status(&e), Some(Secondary)),
+        (None, None) => (ConnStatus::Unreachable, None),
     }
 }
 
@@ -306,7 +387,14 @@ impl LazySmb {
                 Ok(src)
             }
             Err(e) => {
-                log::warn!("cannot connect to {}: {e}", self.0.cfg.host);
+                let c = &self.0.cfg;
+                log::warn!(
+                    "cannot connect to smb://{}/{}/{} as {}: {e}",
+                    c.host,
+                    c.share,
+                    c.root,
+                    c.username
+                );
                 st.failed = Some((Instant::now(), e.clone()));
                 Err(e)
             }
@@ -346,7 +434,6 @@ impl LazySmb {
         self.state().failed = None;
     }
 
-    #[cfg(test)]
     pub fn config(&self) -> &SmbConfig {
         &self.0.cfg
     }
@@ -423,7 +510,7 @@ impl Servers {
     /// answered from now on: the primary whenever it does. A library whose primary
     /// is switched off is [`ConnStatus::Ok`] while its backup answers: that is the
     /// owner's choice, not a fault.
-    pub fn probe(&self) -> ConnStatus {
+    pub fn probe(&self) -> Probe {
         let (primary, secondary) = match (&self.primary, &self.secondary) {
             (Some(p), Some(s)) => {
                 let (p, s) = check_pair(p.clone(), s.clone(), &self.failover, PRIMARY_GRACE);
@@ -436,10 +523,15 @@ impl Servers {
         if let Some(which) = answered(primary.as_ref(), secondary.as_ref()) {
             self.failover.prefer(which);
         }
-        match primary {
-            Some(primary) => status_of(primary, secondary),
-            None => status_of(secondary.unwrap_or(Err(SourceError::Unreachable)), None),
-        }
+        let (status, which) = verdict(primary, secondary);
+        let failed = which.and_then(|w| {
+            let server = match w {
+                Which::Primary => self.primary.as_ref(),
+                Which::Secondary => self.secondary.as_ref(),
+            }?;
+            Some(FailedServer::of(w, server.config()))
+        });
+        Probe { status, failed }
     }
 }
 
@@ -576,8 +668,8 @@ impl CheckSlot {
     /// (then `None`). The result comes through the returned channel.
     pub fn start(
         self: &Arc<Self>,
-        probe: impl FnOnce() -> ConnStatus + Send + 'static,
-    ) -> Option<Receiver<ConnStatus>> {
+        probe: impl FnOnce() -> Probe + Send + 'static,
+    ) -> Option<Receiver<Probe>> {
         use std::sync::atomic::Ordering;
         if self.running.swap(true, Ordering::SeqCst) {
             return None;
@@ -605,10 +697,10 @@ impl CheckSlot {
 /// Waits for a started check until `deadline`, giving up at once when `cancel`
 /// is set; `None` if it did not answer.
 pub fn wait_check(
-    rx: &Receiver<ConnStatus>,
+    rx: &Receiver<Probe>,
     deadline: Instant,
     cancel: &std::sync::atomic::AtomicBool,
-) -> Option<ConnStatus> {
+) -> Option<Probe> {
     loop {
         if cancel.load(std::sync::atomic::Ordering::SeqCst) {
             return None;
@@ -683,18 +775,18 @@ impl LibraryConn {
     }
 
     /// Starts a check on its own thread, unless the previous one still runs.
-    pub fn start_check(self: &Arc<Self>) -> Option<Receiver<ConnStatus>> {
+    pub fn start_check(self: &Arc<Self>) -> Option<Receiver<Probe>> {
         let lib = self.clone();
         self.check.start(move || lib.probe())
     }
 
     /// Checks the library now.
-    pub fn probe(&self) -> ConnStatus {
+    pub fn probe(&self) -> Probe {
         match &self.kind {
             LibraryKind::Smb(s) => s.probe(),
-            LibraryKind::Local { root, .. } => folder_status(root),
+            LibraryKind::Local { root, .. } => folder_status(root).into(),
             #[cfg(test)]
-            LibraryKind::Fake { probe, .. } => probe(),
+            LibraryKind::Fake { probe, .. } => probe().into(),
         }
     }
 
@@ -739,7 +831,7 @@ pub const PROBE_TIMEOUT: Duration = Duration::from_secs(45);
 /// A check that did not answer, or was still running, is
 /// [`ConnStatus::Unreachable`]. In the given order.
 pub fn probe_all(
-    checks: Vec<(LibraryId, String, Option<Receiver<ConnStatus>>)>,
+    checks: Vec<(LibraryId, String, Option<Receiver<Probe>>)>,
     timeout: Duration,
 ) -> Vec<LibraryStatus> {
     let deadline = Instant::now() + timeout;
@@ -747,17 +839,22 @@ pub fn probe_all(
     checks
         .into_iter()
         .map(|(id, name, rx)| {
-            let status = match rx {
+            let Probe { status, failed } = match rx {
                 Some(rx) => wait_check(&rx, deadline, &never).unwrap_or_else(|| {
                     log::warn!("library {id}: check did not answer within {timeout:?}");
-                    ConnStatus::Unreachable
+                    ConnStatus::Timeout.into()
                 }),
                 None => {
                     log::warn!("library {id}: the previous check still runs");
-                    ConnStatus::Unreachable
+                    ConnStatus::Timeout.into()
                 }
             };
-            LibraryStatus { id, name, status }
+            LibraryStatus {
+                id,
+                name,
+                status,
+                failed,
+            }
         })
         .collect()
 }
@@ -1105,12 +1202,12 @@ mod tests {
         assert_eq!(status_of(Ok(()), None), ConnStatus::Ok);
         assert_eq!(status_of(Ok(()), Some(Err(Unreachable))), ConnStatus::Ok);
         assert_eq!(status_of(Err(Unreachable), None), ConnStatus::Unreachable);
-        assert_eq!(status_of(Err(Timeout), None), ConnStatus::Unreachable);
+        assert_eq!(status_of(Err(Timeout), None), ConnStatus::Timeout);
         assert_eq!(
             status_of(Err(Io("x".into())), None),
             ConnStatus::Unreachable
         );
-        assert_eq!(status_of(Err(NotFound), None), ConnStatus::Unreachable);
+        assert_eq!(status_of(Err(NotFound), None), ConnStatus::NotFound);
         assert_eq!(status_of(Err(Auth), None), ConnStatus::Auth);
         assert_eq!(status_of(Err(Auth), Some(Ok(()))), ConnStatus::Auth);
         assert_eq!(
@@ -1241,6 +1338,7 @@ mod tests {
             id: 1,
             name: String::new(),
             status: ConnStatus::Unreachable,
+            failed: None,
         }]);
         let json = serde_json::to_string(&one).unwrap();
         assert_eq!(
@@ -1355,7 +1453,7 @@ mod tests {
         let libs = Libraries::from_settings(&settings, &creds);
         assert_eq!(libs.ids(), [2]);
         let lib = libs.get(2).unwrap();
-        assert_eq!(lib.probe(), ConnStatus::Ok);
+        assert_eq!(lib.probe().status, ConnStatus::Ok);
         let src = AppSource::default();
         src.set(Some(libs));
         src.open_in(2, "a.mp3").unwrap();
@@ -1376,14 +1474,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let disk = dir.path().join("Volumes/USB disk");
         let lib = LibraryConn::local(3, "USB".into(), &disk.display().to_string());
-        assert_eq!(lib.probe(), ConnStatus::Missing, "not plugged in");
+        assert_eq!(lib.probe().status, ConnStatus::Missing, "not plugged in");
         std::fs::create_dir_all(&disk).unwrap();
-        assert_eq!(lib.probe(), ConnStatus::Ok, "plugged in");
+        assert_eq!(lib.probe().status, ConnStatus::Ok, "plugged in");
         // A file where the folder should be is no music folder either.
         let file = dir.path().join("file");
         std::fs::write(&file, "x").unwrap();
         let lib = LibraryConn::local(4, String::new(), &file.display().to_string());
-        assert_eq!(lib.probe(), ConnStatus::Missing);
+        assert_eq!(lib.probe().status, ConnStatus::Missing);
         assert_eq!(
             crate::i18n::tr("en", ConnStatus::Missing.text_key()),
             "Music folder not found. Is the disk connected?"
@@ -1432,11 +1530,11 @@ mod tests {
                 "NAS".to_string(),
                 slot().start(|| {
                     std::thread::sleep(Duration::from_secs(3));
-                    ConnStatus::Ok
+                    ConnStatus::Ok.into()
                 }),
             ),
-            (2, "USB".into(), slot().start(|| ConnStatus::Missing)),
-            (3, String::new(), slot().start(|| ConnStatus::Ok)),
+            (2, "USB".into(), slot().start(|| ConnStatus::Missing.into())),
+            (3, String::new(), slot().start(|| ConnStatus::Ok.into())),
         ];
         let started = Instant::now();
         let got = probe_all(checks, Duration::from_millis(300));
@@ -1449,7 +1547,7 @@ mod tests {
         assert_eq!(
             got,
             [
-                (1, ConnStatus::Unreachable),
+                (1, ConnStatus::Timeout),
                 (2, ConnStatus::Missing),
                 (3, ConnStatus::Ok)
             ],
@@ -1468,13 +1566,13 @@ mod tests {
         let rx = slot
             .start(move || {
                 let _ = hold.recv();
-                ConnStatus::Ok
+                ConnStatus::Ok.into()
             })
             .unwrap();
         // The next rounds start no thread while it hangs, and say it is unreachable.
-        assert!(slot.start(|| ConnStatus::Ok).is_none());
+        assert!(slot.start(|| ConnStatus::Ok.into()).is_none());
         let got = probe_all(vec![(4, String::new(), None)], Duration::from_secs(1));
-        assert_eq!(got[0].status, ConnStatus::Unreachable);
+        assert_eq!(got[0].status, ConnStatus::Timeout);
         // A refresh waiting on it is let go by Cancel at once.
         let cancel = std::sync::atomic::AtomicBool::new(true);
         let t = Instant::now();
@@ -1485,17 +1583,35 @@ mod tests {
         let never = std::sync::atomic::AtomicBool::new(false);
         assert_eq!(
             wait_check(&rx, Instant::now() + Duration::from_secs(5), &never),
-            Some(ConnStatus::Ok)
+            Some(ConnStatus::Ok.into())
         );
         let deadline = Instant::now() + Duration::from_secs(5);
         let again = loop {
-            if let Some(rx) = slot.start(|| ConnStatus::Missing) {
+            if let Some(rx) = slot.start(|| ConnStatus::Missing.into()) {
                 break rx;
             }
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(5));
         };
-        assert_eq!(again.recv().unwrap(), ConnStatus::Missing);
+        assert_eq!(again.recv().unwrap(), ConnStatus::Missing.into());
+    }
+
+    #[test]
+    fn the_status_names_the_fault_and_the_server_behind_it() {
+        use SourceError as E;
+        use Which::*;
+        let err = |e: E| Some(Err(e));
+        assert_eq!(verdict(Some(Ok(())), err(E::Auth)), (ConnStatus::Ok, None));
+        assert_eq!(verdict(err(E::Auth), Some(Ok(()))), (ConnStatus::Auth, Some(Primary)));
+        assert_eq!(verdict(err(E::Timeout), Some(Ok(()))), (ConnStatus::Secondary, Some(Primary)));
+        assert_eq!(verdict(err(E::Timeout), err(E::Auth)), (ConnStatus::Auth, Some(Secondary)));
+        assert_eq!(verdict(err(E::NotFound), err(E::Timeout)), (ConnStatus::NotFound, Some(Primary)));
+        assert_eq!(verdict(err(E::Timeout), None), (ConnStatus::Timeout, Some(Primary)));
+        assert_eq!(verdict(err(E::Io("x".into())), None), (ConnStatus::Unreachable, Some(Primary)));
+        assert_eq!(verdict(None, err(E::NotFound)), (ConnStatus::NotFound, Some(Secondary)));
+        assert_eq!(verdict(None, Some(Ok(()))), (ConnStatus::Ok, None));
+        assert_eq!(verdict(None, None), (ConnStatus::Unreachable, None));
+        assert_eq!(verdict(err(E::NoRoute), None), (ConnStatus::NoRoute, Some(Primary)));
     }
 
     #[test]
@@ -1512,11 +1628,13 @@ mod tests {
                 id: 1,
                 name: String::new(),
                 status: Ok,
+                failed: None,
             },
             LibraryStatus {
                 id: 2,
                 name: "USB".into(),
                 status: Missing,
+                failed: None,
             },
         ])
         .unwrap();
@@ -1650,9 +1768,9 @@ mod tests {
         let (settings, creds) = live_settings();
         let servers = smb_servers(&settings, &creds);
         // A primary whose disk has to spin up may answer after the backup's grace.
-        assert!(servers.probe().reachable());
+        assert!(servers.probe().status.reachable());
         assert_eq!(
-            servers.probe(),
+            servers.probe().status,
             ConnStatus::Ok,
             "probe on a live connection"
         );
@@ -1664,7 +1782,7 @@ mod tests {
             down.primary.host = "192.0.2.1".into();
             let servers = smb_servers(&down, &creds);
             let start = Instant::now();
-            assert_eq!(servers.probe(), ConnStatus::Secondary);
+            assert_eq!(servers.probe().status, ConnStatus::Secondary);
             // The dead primary's connect timeout is not waited for.
             assert!(
                 start.elapsed() < PRIMARY_GRACE + Duration::from_secs(5),
@@ -1694,7 +1812,7 @@ mod tests {
             let mut off = settings.clone();
             off.primary.enabled = false;
             let servers = smb_servers(&off, &creds);
-            assert_eq!(servers.probe(), ConnStatus::Ok);
+            assert_eq!(servers.probe().status, ConnStatus::Ok);
             servers.failover.open(&entry.rel_path).unwrap();
             assert_eq!(
                 servers.failover.active(),
@@ -1712,6 +1830,6 @@ mod tests {
         let mut primary_only = settings.clone();
         primary_only.secondary = None;
         let servers = smb_servers(&primary_only, &wrong);
-        assert_eq!(servers.probe(), ConnStatus::Auth);
+        assert_eq!(servers.probe().status, ConnStatus::Auth);
     }
 }

@@ -165,7 +165,9 @@ export function scanDoneText(d, t) {
   return parts.join(" ");
 }
 
-const CONN_STATUSES = ["ok", "secondary", "unreachable", "auth", "missing"];
+const CONN_STATUSES = ["ok", "secondary", "unreachable", "auth", "notfound", "timeout", "noroute", "missing"];
+/** Statuses that mean the music cannot be read: shown as a problem, with Retry. */
+export const CONN_PROBLEMS = ["unreachable", "auth", "notfound", "timeout", "noroute", "missing"];
 
 /** Text for a connection status code ("ok", "secondary", "unreachable", "auth", "missing"). */
 export function connMessage(status, t) {
@@ -212,27 +214,59 @@ export function statusTooltip(payload, t, known = []) {
     .map((l) => {
       const full = known.find((k) => k.id === l.id);
       const name = libraryName(l.name || !full ? l : full, t);
-      return `${name}: ${connMessage(l.status, t)}`;
+      return `${name}: ${CONN_PROBLEMS.includes(l.status) || l.failed ? connProblem(l, t, known) : connMessage(l.status, t)}`;
     })
     .join("\n");
 }
 
+/** "smb://host/share/folder" of a failed server (no user, no password). */
+export function serverAddress(f) {
+  const parts = [f.host, f.share, f.root].map((p) => (p || "").replace(/^[\\/]+|[\\/]+$/g, "")).filter(Boolean);
+  return `smb://${parts.join("/")}`;
+}
+
 /**
- * The status line: for an unreachable share it names where it could not connect
- * (each such library's location, e.g. "smb://10.0.0.5/Music"); otherwise the
+ * What is wrong with one library, in words that say what to fix: whose password
+ * was refused, which share or folder is missing, which server does not answer.
+ * `known` (the libraries as set) gives the location when the status names no server.
+ */
+export function connProblem(lib, t, known = []) {
+  const f = lib.failed;
+  const full = known.find((k) => k.id === lib.id);
+  const where = f ? serverAddress(f) : (full && full.location) || "";
+  switch (lib.status) {
+    case "auth":
+      return f ? t("conn.auth_to", { user: f.username, host: f.host }) : connMessage("auth", t);
+    case "notfound":
+      return where ? t("conn.notfound_to", { where }) : connMessage("notfound", t);
+    case "timeout":
+      return f ? t("conn.timeout_to", { host: f.host }) : connMessage("timeout", t);
+    case "noroute":
+      return f ? t("conn.noroute_to", { host: f.host }) : connMessage("noroute", t);
+    case "unreachable": {
+      const name = where || (full || lib.name ? libraryName(lib.name || !full ? lib : full, t) : "");
+      return name ? t("conn.unreachable_to", { where: name }) : connMessage("unreachable", t);
+    }
+    case "secondary":
+      return f ? t("conn.secondary_from", { host: f.host }) : connMessage("secondary", t);
+    default:
+      return connMessage(lib.status, t);
+  }
+}
+
+/**
+ * The status line: when the music cannot be read, what is wrong with each library
+ * in that state (e.g. "Cannot connect to smb://10.0.0.5/Music"); otherwise the
  * status's own text.
  */
 export function connStatusText(payload, t, known = []) {
   if (!payload) return "";
-  if (payload.status !== "unreachable") return connMessage(payload.status, t);
-  const where = (payload.libraries || [])
-    .filter((l) => l.status === "unreachable")
-    .map((l) => {
-      const full = known.find((k) => k.id === l.id);
-      return (full && full.location) || libraryName(l.name || !full ? l : full, t);
-    })
+  if (!CONN_PROBLEMS.includes(payload.status)) return connMessage(payload.status, t);
+  const texts = (payload.libraries || [])
+    .filter((l) => l.status === payload.status)
+    .map((l) => connProblem(l, t, known))
     .filter(Boolean);
-  return where.length ? t("conn.unreachable_to", { where: where.join(", ") }) : connMessage("unreachable", t);
+  return [...new Set(texts)].join("; ") || connMessage(payload.status, t);
 }
 
 const UNKNOWN_KEY = "_none";

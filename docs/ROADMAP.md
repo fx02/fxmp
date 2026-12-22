@@ -19,6 +19,12 @@ second, over a Tauri channel) and the page feeds them to Butterchurn; a
 simpler built-in visualization (spectrum bars) could come first. Costs some
 CPU and GPU while shown, nothing when hidden.
 
+Chosen (2026-12-22): Rust does the audio side (a tap on the samples the player
+plays), Butterchurn draws. No pure-Rust MilkDrop exists, and projectM (C++)
+would need a native window on every platform. Butterchurn's presets are
+equations compiled at run time, so the page's CSP needs `'unsafe-eval'`, and
+the app grows by about 2 to 3 MB. On hold until asked.
+
 ## Planned: Linux (Fedora, Arch, Debian, RHEL)
 
 Tauri builds for Linux as is; the work is packaging and the desktop parts.
@@ -36,6 +42,12 @@ Tauri builds for Linux as is; the work is packaging and the desktop parts.
 - **Checks:** start, tray, media keys, keyring and playback on Fedora, Debian
   and Arch (virtual machines).
 
+## Planned: native Apple apps (macOS, iOS)
+
+Swift (AppKit, UIKit) apps over the Rust core (UniFFI), down to macOS 10.13 so
+older Macs run it, with Metal for the visualization.
+Preparation and decisions: [APPLE-NATIVE.md](APPLE-NATIVE.md).
+
 ## Planned: iOS (iPhone, iPad)
 
 Tauri builds for iOS; the Android work (`src/mobile`) is the model.
@@ -50,6 +62,7 @@ Tauri builds for iOS; the Android work (`src/mobile`) is the model.
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Why it cannot connect** (2026-12-22, 0.1.9): the status and a popup say whether the password was refused, the share or folder is missing, or the server does not answer, naming the server; Change password opens its field. The log keeps the server's own error. macOS builds are signed with the stable identifier `hr.pvt.fxmp` and say why they need the local network, so the Local Network permission survives updates (before, every build had a new identifier and lost it: "No route to host").
 - **"Cannot connect" with Retry** (2026-11-23): the status names the share that did not answer, with no VPN guess, and a Retry button reconnects at once.
 - **Android app** (2026-11-21): test APK for Android 8+ (arm64, armv7), playback with the screen off, passwords in the Android Keystore.
 - **Unsupported genres** (2026-11-21): tag names that are no known genre get their own section instead of Unknown.

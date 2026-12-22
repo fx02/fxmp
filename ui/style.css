@@ -148,7 +148,11 @@ button.ban.confirm { width: auto; padding: 0 8px; background: var(--danger); bor
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 0.6; }
 .dot.ok { background: var(--ok); opacity: 1; }
 .dot.secondary { background: var(--warn); opacity: 1; }
-.dot.unreachable, .dot.auth, .dot.missing { background: var(--bad); opacity: 1; }
+.dot.unreachable, .dot.auth, .dot.notfound, .dot.timeout, .dot.noroute, .dot.missing { background: var(--bad); opacity: 1; }
+.conn-text.problem { cursor: pointer; text-decoration: underline dotted; }
+.conn-problem-list { margin: 8px 0 12px; padding-left: 18px; }
+.conn-problem-list li { margin: 4px 0; word-break: break-word; -webkit-user-select: text; user-select: text; }
+#conn-problem .dialog { width: 380px; max-width: calc(100vw - 32px); }
 .conn-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status-row .retry { flex: none; padding: 0 4px; font-size: 12px; }
 

@@ -1061,7 +1061,7 @@ fn not_scannable(
         .start_check()
         .and_then(|rx| wait_check(&rx, Instant::now() + PROBE_TIMEOUT, cancel));
     match status {
-        Some(s) if s.reachable() => None,
+        Some(s) if s.status.reachable() => None,
         _ => Some(i18n::t(ConnStatus::Missing.text_key())),
     }
 }
@@ -1676,6 +1676,7 @@ mod tests {
                     id,
                     name: String::new(),
                     status,
+                    failed: None,
                 })
                 .collect(),
         )
@@ -1827,6 +1828,7 @@ mod tests {
             id,
             name: String::new(),
             status,
+            failed: None,
         }])
     }
 

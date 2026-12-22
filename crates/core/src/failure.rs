@@ -108,7 +108,9 @@ fn source_code(e: &SourceError) -> FailCode {
     match e {
         SourceError::NotFound => FailCode::NotFound,
         SourceError::Timeout => FailCode::Timeout,
-        SourceError::Unreachable | SourceError::Auth => FailCode::Unreachable,
+        SourceError::Unreachable | SourceError::NoRoute | SourceError::Auth => {
+            FailCode::Unreachable
+        }
         SourceError::Io(_) => FailCode::Io,
     }
 }

@@ -142,9 +142,19 @@ server's address), an **On** switch and (except the main one) **Remove**:
 - The status dot shows the worst state of the libraries in use; its tooltip
   lists each one ("USB: Music folder not found. Is the disk connected?"). A
   library that is down is checked again every 15 s, so a disk plugged back in
-  (or a VPN coming up) recovers on its own. A share that does not answer is
-  named in the status line ("Cannot connect to smb://10.0.0.5/Music"), with a
-  **Retry** button that connects again at once.
+  (or a VPN coming up) recovers on its own. When the music cannot be read, the
+  status line says why and where: a refused password ("10.0.0.5 refused the
+  password for ana"), a share or folder that is not there ("Not found on the
+  server: smb://10.0.0.5/F/MP3"), a server that does not answer, or one that
+  cannot be reached at all. A popup says the same the first time each problem
+  appears (click the status line to open it again), with **Retry** and, for a
+  refused password, **Change password**, which opens that server's password
+  field in Settings. The log keeps the server's own error, e.g. `Logon Failure
+  (0xc000006d)`.
+- macOS asks once whether fxmp may use the local network; without it a server
+  on your own network gets "No route to <host>" while routed servers still
+  work. Allow it in System Settings → Privacy & Security → Local Network (the
+  popup has a button that opens it).
 - On start, the saved playlist resumes once the library of its current track
   answers: an SMB server that does not answer yet (a VPN that comes up later
   at login) is waited for, with the saved track and position. It does not wait

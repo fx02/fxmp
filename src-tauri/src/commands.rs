@@ -1643,6 +1643,25 @@ pub async fn open_project_page(app: AppHandle) -> CmdResult<()> {
     run(app, |app, _| about::open_project_page(app)).await
 }
 
+/// Opens macOS's Local Network privacy settings, where fxmp must be allowed to
+/// reach servers on the local network. Elsewhere it does nothing.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn open_local_network_settings(app: AppHandle) -> CmdResult<()> {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener()
+            .open_url(
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork",
+                None::<&str>,
+            )
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+    Ok(())
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn set_crossfade(app: AppHandle, enabled: bool, secs: u8) -> CmdResult<()> {
     run(app, move |_, st| {

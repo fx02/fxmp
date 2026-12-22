@@ -2,6 +2,8 @@
 import {
   formatCount,
   connStatusText,
+  connProblem,
+  CONN_PROBLEMS,
   genreSections,
   trackLabel,
   filterGenres,
@@ -944,9 +946,82 @@ function renderStatus(payload, checking = false) {
   const tip = statusTooltip(payload, t, state.libraries);
   dot.title = tip;
   $("conn-text").title = tip;
-  // A share that did not answer (or a disk that is not there) can be tried again.
-  $("btn-retry").hidden = !payload || !["unreachable", "missing"].includes(payload.status);
+  // A share that did not answer (or a disk that is not there) can be tried again,
+  // and the status line opens what is wrong.
+  const problem = Boolean(payload) && CONN_PROBLEMS.includes(payload.status);
+  $("btn-retry").hidden = !problem;
+  $("conn-text").classList.toggle("problem", problem);
+  if (!checking) maybeShowConnProblem(payload);
   if (state.libraries.length) renderLibraries();
+}
+
+// ---------- connection problems ----------
+
+/** The problem last shown on its own: not shown again until it changes. */
+let connProblemShown = "";
+
+function problemLibraries(payload) {
+  return payload ? (payload.libraries || []).filter((l) => CONN_PROBLEMS.includes(l.status)) : [];
+}
+
+/** A new problem (another library, status or server) opens the popup once. */
+function maybeShowConnProblem(payload) {
+  const libs = problemLibraries(payload);
+  const key = libs.map((l) => `${l.id}:${l.status}:${l.failed ? l.failed.host : ""}`).join("|");
+  if (key === connProblemShown) return;
+  connProblemShown = key;
+  if (key) showConnProblem(payload);
+  else closeConnProblem();
+}
+
+/** The popup: what is wrong with each library, and what can be done. */
+function showConnProblem(payload = state.status) {
+  const libs = problemLibraries(payload);
+  if (!libs.length) return;
+  const items = libs.map((l) => {
+    const li = document.createElement("li");
+    const text = connProblem(l, t, state.libraries);
+    const full = state.libraries.find((k) => k.id === l.id);
+    li.textContent = libs.length > 1 ? `${libraryName(full || l, t)}: ${text}` : text;
+    return li;
+  });
+  $("conn-problem-list").replaceChildren(...items);
+  const auth = libs.find((l) => l.status === "auth");
+  const pw = $("conn-problem-password");
+  pw.hidden = !auth;
+  pw.onclick = () => {
+    closeConnProblem();
+    changePassword(auth);
+  };
+  // macOS: a server on the local network is blocked until fxmp is allowed there.
+  $("conn-problem-network").hidden = !(libs.some((l) => l.status === "noroute") && /Mac OS X/.test(navigator.userAgent));
+  $("conn-problem").hidden = false;
+  (auth ? pw : $("conn-problem-retry")).focus();
+}
+
+function closeConnProblem() {
+  $("conn-problem").hidden = true;
+}
+
+/** Opens the settings at the password of the server that refused it. */
+async function changePassword(lib) {
+  showTab("settings");
+  await loadLibraries();
+  const which = lib.failed && lib.failed.which === "secondary" ? "secondary" : "primary";
+  let input = null;
+  if (lib.id === 1) {
+    input = fieldset(which) && fieldset(which).elements.password;
+  } else {
+    const full = state.libraries.find((k) => k.id === lib.id);
+    if (full) {
+      openLibraryForm(full, "smb");
+      input = libFieldset(which) && libFieldset(which).elements.password;
+    }
+  }
+  if (input) {
+    input.scrollIntoView({ block: "center" });
+    input.focus();
+  }
 }
 
 /** "Retry": fresh connections to every library, checked again now. */
@@ -2190,6 +2265,17 @@ function wire() {
   for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => showTab(b.dataset.tab));
   $("btn-more").addEventListener("click", () => setTabMenu(!document.body.classList.contains("tab-menu")));
   $("btn-retry").addEventListener("click", retryConnection);
+  $("conn-text").addEventListener("click", () => showConnProblem());
+  $("conn-problem-close").addEventListener("click", closeConnProblem);
+  $("conn-problem-network").addEventListener("click", () => run("open_local_network_settings"));
+  $("conn-problem-retry").addEventListener("click", () => {
+    closeConnProblem();
+    connProblemShown = "";
+    retryConnection();
+  });
+  $("conn-problem").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeConnProblem();
+  });
   $("slider-style").addEventListener("change", (e) => setLook({ sliders: e.target.value }));
   $("player-skin").addEventListener("change", (e) => setLook({ skin: e.target.value }));
   for (const id of ["np-seek", "volume"]) $(id).addEventListener("input", (e) => fill(e.target));

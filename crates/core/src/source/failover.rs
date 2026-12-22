@@ -22,7 +22,10 @@ pub struct FailoverSource {
 /// Errors that justify trying the secondary. `Auth` and `Io` do not: they
 /// point at a configuration or data problem the secondary would not fix.
 fn walk_falls_back(e: &SourceError) -> bool {
-    matches!(e, SourceError::Unreachable | SourceError::Timeout)
+    matches!(
+        e,
+        SourceError::Unreachable | SourceError::NoRoute | SourceError::Timeout
+    )
 }
 
 fn open_falls_back(e: &SourceError) -> bool {

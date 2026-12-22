@@ -28,6 +28,10 @@ pub enum SourceError {
     Auth,
     #[error("source unreachable")]
     Unreachable,
+    /// The system has no route to the server; on macOS also what an app that is
+    /// not allowed on the local network gets (Privacy & Security, Local Network).
+    #[error("no route to host")]
+    NoRoute,
     #[error("not found")]
     NotFound,
     #[error("i/o error: {0}")]

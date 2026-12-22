@@ -19,6 +19,8 @@ import {
   passwordRequired,
   mergeChoices,
   connStatusText,
+  connProblem,
+  serverAddress,
   genreSections,
   pluralCategory,
   PLURAL_CATEGORIES,
@@ -574,4 +576,20 @@ test("an unreachable share is named in the status, with no guess why", () => {
   assert.equal(connStatusText(payload, en, known), "Cannot connect to smb://10.0.0.5/Music");
   assert.equal(connStatusText({ status: "unreachable", libraries: [] }, en), "Cannot connect to the music share");
   assert.equal(connStatusText({ status: "ok", libraries: [] }, en), "Connected");
+});
+
+test("a connection problem says what to fix and on which server", () => {
+  const failed = { which: "primary", host: "10.0.0.5", share: "F", root: "MP3", username: "ana" };
+  const lib = (status) => ({ id: 3, name: "", status, failed });
+  assert.equal(serverAddress(failed), "smb://10.0.0.5/F/MP3");
+  assert.equal(serverAddress({ host: "h", share: "/S/", root: "" }), "smb://h/S");
+  assert.equal(connProblem(lib("auth"), en), "10.0.0.5 refused the password for ana");
+  assert.equal(connProblem(lib("notfound"), en), "Not found on the server: smb://10.0.0.5/F/MP3");
+  assert.equal(connProblem(lib("timeout"), en), "10.0.0.5 does not answer");
+  assert.match(connProblem(lib("noroute"), en), /^No route to 10\.0\.0\.5\..*Local Network/);
+  assert.equal(connProblem(lib("unreachable"), en), "Cannot connect to smb://10.0.0.5/F/MP3");
+  assert.equal(connProblem(lib("auth"), hr), "10.0.0.5 je odbio lozinku za ana");
+  assert.equal(connProblem({ id: 3, status: "timeout" }, en), "The server does not answer");
+  const payload = { status: "auth", libraries: [lib("auth"), { id: 4, name: "", status: "ok" }] };
+  assert.equal(connStatusText(payload, en), "10.0.0.5 refused the password for ana");
 });

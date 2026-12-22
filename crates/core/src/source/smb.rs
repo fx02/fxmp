@@ -459,6 +459,7 @@ fn open_conn(cfg: &SmbConfig, share: &UncPath) -> Result<Conn, SourceError> {
             .share_connect(share, &user, cfg.password.clone()),
     )
     .map_err(|e| {
+        log::warn!("SMB {}\\{}: {e}", cfg.host, cfg.share);
         match map_err(&e) {
             // Refused access to the share itself is a credentials problem.
             SourceError::Io(_) if status_of(&e) == Some(Status::U32_ACCESS_DENIED) => {
@@ -480,7 +481,10 @@ async fn close_resource(r: Resource) {
 
 /// Errors after which the connection is suspect and worth one reconnect.
 fn needs_reconnect(e: &SourceError) -> bool {
-    matches!(e, SourceError::Unreachable | SourceError::Timeout)
+    matches!(
+        e,
+        SourceError::Unreachable | SourceError::NoRoute | SourceError::Timeout
+    )
 }
 
 fn status_of(e: &smb::Error) -> Option<u32> {
@@ -540,8 +544,9 @@ fn map_io(e: &io::Error) -> SourceError {
     match e.kind() {
         TimedOut | WouldBlock => SourceError::Timeout,
         NotFound => SourceError::NotFound,
+        HostUnreachable => SourceError::NoRoute,
         ConnectionRefused | ConnectionReset | ConnectionAborted | NotConnected | BrokenPipe
-        | UnexpectedEof | HostUnreachable | NetworkUnreachable | NetworkDown | AddrNotAvailable => {
+        | UnexpectedEof | NetworkUnreachable | NetworkDown | AddrNotAvailable => {
             SourceError::Unreachable
         }
         _ => {
@@ -632,6 +637,7 @@ fn to_io(e: SourceError) -> io::Error {
         SourceError::Timeout => io::ErrorKind::TimedOut,
         SourceError::NotFound => io::ErrorKind::NotFound,
         SourceError::Unreachable => io::ErrorKind::NotConnected,
+        SourceError::NoRoute => io::ErrorKind::HostUnreachable,
         SourceError::Auth => io::ErrorKind::PermissionDenied,
         SourceError::Io(_) => io::ErrorKind::Other,
     };

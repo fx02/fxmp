@@ -334,6 +334,19 @@
   </form>
 </div>
 
+<div id="conn-problem" class="overlay" hidden>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="conn-problem-title">
+    <p id="conn-problem-title" class="dialog-title" data-i18n="conn.problem_title"></p>
+    <ul id="conn-problem-list" class="conn-problem-list"></ul>
+    <div class="row end">
+      <button type="button" id="conn-problem-close" data-i18n="conn.close"></button>
+      <button type="button" id="conn-problem-password" data-i18n="conn.change_password" hidden></button>
+      <button type="button" id="conn-problem-network" data-i18n="conn.open_network_settings" hidden></button>
+      <button type="button" id="conn-problem-retry" class="primary" data-i18n="conn.retry"></button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" hidden></div>
 </body>
 </html>
