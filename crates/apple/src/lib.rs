@@ -155,8 +155,13 @@ impl Host for SinkHost {
         self.0.notify(title.to_string(), body.to_string());
     }
 
-    fn set_autostart(&self, _enabled: bool) -> Result<(), String> {
-        Err("start at login is not supported by the native app yet".into())
+    /// Every settings save calls this: only switching it on fails.
+    fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        if enabled {
+            Err("start at login is not supported by the native app yet".into())
+        } else {
+            Ok(())
+        }
     }
 }
 
