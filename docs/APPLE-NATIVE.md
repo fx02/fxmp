@@ -1,6 +1,7 @@
 # Native Apple apps (macOS, iOS): preparation
 
-Status: planned, not started (decided 2026-12-22). Nothing here is built yet.
+Status: step 1 done (the logic is in `crates/app`); the native apps are not
+started (decided 2026-12-22).
 
 ## Goal
 
@@ -58,7 +59,11 @@ Old Macs decide the toolkit:
 ## Order of work
 
 1. Move the logic out of `src-tauri` into `crates/app`, with its tests; the
-   Tauri app keeps working unchanged (this pays off on every platform).
+   Tauri app keeps working unchanged (this pays off on every platform). Done:
+   `fxmp_app::App` (or the `api` functions over `Arc<AppState>`) is the whole
+   app, the shell implements `fxmp_app::Host` (UI events with the Tauri event
+   names and payloads, notifications, a warning box, start at login, menu
+   refreshes) and passes a `Platform` (default folders, password store).
 2. Add the UniFFI interface and the XCFramework build script
    (`scripts/build-apple-core.sh`); a Swift test calls into Rust.
 3. macOS app (AppKit): player, genres, playlist, settings, menu bar, media

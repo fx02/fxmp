@@ -8,8 +8,9 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager};
 
 use super::native::Native;
-use crate::commands::{next_now, play_pause_now, previous_now, spawn_action};
+use crate::commands::spawn_action;
 use crate::state::{self, NowPlaying};
+use fxmp_app::api::{next_now, play_pause_now, previous_now};
 
 #[derive(Serialize)]
 struct Playback<'a> {
@@ -59,12 +60,12 @@ pub fn init(app: &AppHandle) {
 
 fn pressed(app: &AppHandle, action: &str) {
     match action {
-        "toggle" => spawn_action(app, "play/pause", |app, st| {
-            play_pause_now(app, st, Command::TogglePause);
+        "toggle" => spawn_action(app, "play/pause", |_, st| {
+            play_pause_now(st, Command::TogglePause);
             Ok(())
         }),
-        "next" => spawn_action(app, "next", |app, st| {
-            next_now(app, st);
+        "next" => spawn_action(app, "next", |_, st| {
+            next_now(st);
             Ok(())
         }),
         "previous" => spawn_action(app, "previous", |_, st| previous_now(st)),

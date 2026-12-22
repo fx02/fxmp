@@ -6,9 +6,15 @@
 //! the signal of the orange dot; Windows: the microphone consent store, the signal
 //! of its microphone icon).
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use fxmp_core::audio::player::Command;
 use serde::{Deserialize, Serialize};
+
+use crate::api::{pause_now, play_pause_now};
+use crate::i18n;
+use crate::state::{lock, AppState};
 
 /// What happens while the microphone is in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -31,7 +37,7 @@ pub const MAX_LEVEL: u8 = 80;
 /// short mute does not pump the volume.
 pub const RELEASE: Duration = Duration::from_secs(3);
 /// How often the microphone is checked.
-pub const POLL: Duration = Duration::from_secs(1);
+const POLL: Duration = Duration::from_secs(1);
 
 /// What to do to the music.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,6 +186,87 @@ pub enum Answer {
 /// The volume share while lowered, from the `mic_level` setting (in %).
 pub fn level(percent: u8) -> f32 {
     f32::from(percent.min(MAX_LEVEL)) / 100.0
+}
+
+/// Shared by the watching thread and the window's answer.
+static DUCKER: std::sync::Mutex<Ducker> = std::sync::Mutex::new(Ducker::new());
+
+fn playing(st: &AppState) -> bool {
+    lock(&st.engine).loaded() && !st.paused.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+fn apply(st: &AppState, act: Act) {
+    match act {
+        Act::Lower => st
+            .player
+            .send(Command::SetDuck(level(st.settings.get().mic_level))),
+        Act::Restore => st.player.send(Command::SetDuck(1.0)),
+        Act::Pause => pause_now(st),
+        Act::Resume => play_pause_now(st, Command::Resume),
+        Act::Ask => {
+            st.emit("mic-ask", true);
+            st.host
+                .notify(&i18n::t("mic.ask_title"), &i18n::t("mic.ask_body"));
+        }
+        Act::Withdraw => {
+            st.emit("mic-ask", false);
+        }
+    }
+}
+
+/// A new level while lowered applies at once.
+pub fn level_changed(st: &AppState, percent: u8) {
+    if lock(&DUCKER).lowered() {
+        st.player.send(Command::SetDuck(level(percent)));
+    }
+}
+
+/// The window's answer (the bar's Lower / Pause / Ignore).
+pub fn respond(st: &AppState, answer: Answer) {
+    let act = lock(&DUCKER).answer(answer, playing(st));
+    st.emit("mic-ask", false);
+    if let Some(act) = act {
+        log::info!("microphone: answered {answer:?}");
+        apply(st, act);
+    }
+}
+
+/// Checks the microphone in the background for the app's lifetime.
+pub fn start(st: Arc<AppState>) {
+    let spawned = std::thread::Builder::new()
+        .name("mic-watch".into())
+        .spawn(move || {
+            let mut unknown_logged = false;
+            loop {
+                std::thread::sleep(POLL);
+                let settings = st.settings.get();
+                let mode = settings.mic_duck;
+                if mode == MicMode::Off && !lock(&DUCKER).active() {
+                    continue;
+                }
+                let mic = match in_use(&app_filter(&settings.mic_apps)) {
+                    Some(m) => m,
+                    None => {
+                        if !unknown_logged {
+                            log::info!("microphone use cannot be told here");
+                            unknown_logged = true;
+                        }
+                        false
+                    }
+                };
+                let acts = lock(&DUCKER).step(mode, mic, playing(&st), Instant::now());
+                for act in acts {
+                    log::info!(
+                        "microphone {}: {act:?}",
+                        if mic { "in use" } else { "free" }
+                    );
+                    apply(&st, act);
+                }
+            }
+        });
+    if let Err(e) = spawned {
+        log::warn!("cannot watch the microphone: {e}");
+    }
 }
 
 /// The `mic_apps` setting as lowercase name parts ("teams, Zoom" → teams, zoom);

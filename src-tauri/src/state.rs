@@ -13,7 +13,9 @@ pub struct TauriHost(pub AppHandle);
 impl fxmp_app::Host for TauriHost {
     fn emit(&self, event: &str, payload: serde_json::Value) {
         // Also heard by the Rust listeners (see `on_now_playing`).
-        let _ = self.0.emit(event, payload);
+        if let Err(e) = self.0.emit(event, payload) {
+            log::warn!("{event}: {e}");
+        }
     }
 
     fn alert(&self, text: &str) {
@@ -24,6 +26,36 @@ impl fxmp_app::Host for TauriHost {
             .title("fxmp")
             .kind(MessageDialogKind::Warning)
             .show(|_| {});
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        use tauri_plugin_notification::NotificationExt;
+        let shown = self
+            .0
+            .notification()
+            .builder()
+            .title(title)
+            .body(body)
+            .show();
+        if let Err(e) = shown {
+            log::warn!("notification: {e}");
+        }
+    }
+
+    fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        crate::autostart::apply(&self.0, enabled, false)
+    }
+
+    fn selection_changed(&self) {
+        crate::tray::refresh_genres(&self.0);
+    }
+
+    fn audio_changed(&self) {
+        crate::tray::refresh_audio(&self.0);
+    }
+
+    fn language_changed(&self) {
+        crate::tray::relabel(&self.0);
     }
 }
 

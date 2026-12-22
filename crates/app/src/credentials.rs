@@ -249,14 +249,14 @@ impl CredentialStore for Keychain {
 }
 
 /// An in-memory store that counts how often it is used.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 #[derive(Default)]
 pub struct MemoryStore {
     entries: std::sync::Mutex<std::collections::HashMap<String, String>>,
     pub calls: std::sync::atomic::AtomicUsize,
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 impl MemoryStore {
     fn count(&self) {
         self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -276,7 +276,7 @@ impl MemoryStore {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 impl CredentialStore for MemoryStore {
     fn get(&self, account: &str) -> Option<String> {
         self.count();

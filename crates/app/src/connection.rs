@@ -639,7 +639,7 @@ pub enum LibraryKind {
         source: LocalSource,
     },
     /// A library for tests whose check runs `probe` (reads an empty folder).
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     Fake {
         probe: Box<dyn Fn() -> ConnStatus + Send + Sync>,
         source: LocalSource,
@@ -769,7 +769,7 @@ impl LibraryConn {
         match &self.kind {
             LibraryKind::Smb(s) => s.failover.as_ref(),
             LibraryKind::Local { source, .. } => source,
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(test)]
             LibraryKind::Fake { source, .. } => source,
         }
     }
@@ -785,7 +785,7 @@ impl LibraryConn {
         match &self.kind {
             LibraryKind::Smb(s) => s.probe(),
             LibraryKind::Local { root, .. } => folder_status(root).into(),
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(test)]
             LibraryKind::Fake { probe, .. } => probe().into(),
         }
     }
@@ -806,7 +806,7 @@ impl LibraryConn {
     }
 
     /// A library whose check runs `probe` (tests).
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     pub fn fake(id: LibraryId, probe: impl Fn() -> ConnStatus + Send + Sync + 'static) -> Self {
         Self {
             id,
@@ -884,7 +884,7 @@ impl Libraries {
     }
 
     /// These libraries (tests).
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     pub fn from_conns(list: Vec<LibraryConn>) -> Self {
         Self {
             list: list.into_iter().map(Arc::new).collect(),

@@ -151,6 +151,32 @@ pub fn song_text(artist: &str, title: &str, year: Option<u16>) -> String {
     }
 }
 
+/// The search for `artist` and `title` (just the artist when `title` is `None`)
+/// on `service`, else on `default` (the one from Settings); `None` when that is
+/// [`Service::None`] (looking up is switched off).
+pub fn search_url(
+    default: Service,
+    service: Option<Service>,
+    artist: &str,
+    title: Option<&str>,
+) -> Result<Option<String>, String> {
+    let service = service.unwrap_or(default);
+    if service == Service::None {
+        return Ok(None);
+    }
+    if artist.trim().is_empty() && title.is_none_or(|t| t.trim().is_empty()) {
+        return Err(crate::i18n::t("err.lookup_nothing"));
+    }
+    let url = match title {
+        Some(title) => track_url(service, artist, title),
+        None => artist_url(service, artist),
+    };
+    if !is_allowed(&url) {
+        return Err(crate::i18n::t("err.lookup_nothing"));
+    }
+    Ok(Some(url))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

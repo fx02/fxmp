@@ -14,11 +14,9 @@ mod state;
 #[cfg(desktop)]
 mod tray;
 
-use fxmp_app::{
-    connection, credentials, devdata, i18n, logfile, playlist, portable, settings,
-};
 #[cfg(desktop)]
 use fxmp_app::tray_click;
+use fxmp_app::{connection, devdata, i18n, logfile, playlist, portable, settings};
 use tauri::Manager;
 #[cfg(desktop)]
 use tauri::WindowEvent;
@@ -80,7 +78,7 @@ pub fn run() {
             state::init(handle)?;
             tray::init(handle)?;
             media::init(handle);
-            mic::start(handle);
+            mic::start(handle.state::<state::Shared>().inner().clone());
             let st = handle.state::<state::Shared>();
             let settings = st.settings.get();
             if let Err(e) = autostart::apply(handle, settings.autostart, true) {

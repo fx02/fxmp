@@ -13,14 +13,15 @@ use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Listener, Manager, Wry};
 
-use crate::commands::{
-    ban_current_now, next_now, play_genres_now, play_pause_now, previous_now, set_device_now,
-    set_volume_now, spawn_action,
-};
+use crate::commands::spawn_action;
 use crate::i18n::{self, tr, trf};
 use crate::lookup;
 use crate::state::{self, lock, AppState, NowPlaying};
 use crate::tray_click::{self, ClickAction, ClickClassifier};
+use fxmp_app::api::{
+    ban_current_now, next_now, play_genres_now, play_pause_now, previous_now, set_device_now,
+    set_volume_now,
+};
 
 /// The tray icon. On macOS a template glyph the system recolours for light and
 /// dark menu bars; Windows draws it as it is, so there it is the coloured app icon,
@@ -241,8 +242,8 @@ fn on_icon_event(app: &AppHandle, event: TrayIconEvent) {
     match action {
         Some(ClickAction::Double) => {
             log::debug!("tray: double click, next track");
-            spawn_action(app, "next", |app, st| {
-                next_now(app, st);
+            spawn_action(app, "next", |_, st| {
+                next_now(st);
                 Ok(())
             });
         }
@@ -255,8 +256,8 @@ fn on_icon_event(app: &AppHandle, event: TrayIconEvent) {
                     std::thread::sleep(window);
                     if clicks(&handle, |c| c.due(seq, Instant::now())) == Some(true) {
                         log::debug!("tray: single click, play/pause");
-                        spawn_action(&handle, "play/pause", |app, st| {
-                            play_pause_now(app, st, Command::TogglePause);
+                        spawn_action(&handle, "play/pause", |_, st| {
+                            play_pause_now(st, Command::TogglePause);
                             Ok(())
                         });
                     }
@@ -458,29 +459,29 @@ pub fn relabel(app: &AppHandle) {
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     let id = event.id().as_ref();
     match id {
-        ID_TOGGLE => spawn_action(app, "play/pause", |app, st| {
-            play_pause_now(app, st, Command::TogglePause);
+        ID_TOGGLE => spawn_action(app, "play/pause", |_, st| {
+            play_pause_now(st, Command::TogglePause);
             Ok(())
         }),
         ID_PREVIOUS => spawn_action(app, "previous", |_, st| previous_now(st)),
-        ID_NEXT => spawn_action(app, "next", |app, st| {
-            next_now(app, st);
+        ID_NEXT => spawn_action(app, "next", |_, st| {
+            next_now(st);
             Ok(())
         }),
-        ID_BAN => spawn_action(app, "ban", ban_current_now),
-        ID_LOOKUP => spawn_action(app, "look up", lookup::open_current),
-        ID_COPY => spawn_action(app, "copy", copy_current),
+        ID_BAN => spawn_action(app, "ban", |_, st| ban_current_now(st)),
+        ID_LOOKUP => spawn_action(app, "look up", |app, st| lookup::open_current(app, st)),
+        ID_COPY => spawn_action(app, "copy", |app, st| copy_current(app, st)),
         ID_SHOW => show_main_window(app),
         ID_QUIT => app.exit(0),
         _ => {
             if let Some(v) = volume_pick(id) {
-                spawn_action(app, "volume", move |app, st| {
-                    set_volume_now(app, st, v);
+                spawn_action(app, "volume", move |_, st| {
+                    set_volume_now(st, v);
                     Ok(())
                 });
             } else if let Some(device) = output_pick(id) {
-                spawn_action(app, "output", move |app, st| {
-                    set_device_now(app, st, device);
+                spawn_action(app, "output", move |_, st| {
+                    set_device_now(st, device);
                     Ok(())
                 });
             } else if let Some(pick) = genre_pick(id) {
@@ -488,9 +489,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                     GenrePick::All => Vec::new(),
                     GenrePick::One(key) => vec![key],
                 };
-                spawn_action(app, "play genre", move |app, st| {
-                    play_genres_now(app, st, keys)
-                });
+                spawn_action(app, "play genre", move |_, st| play_genres_now(st, keys));
             }
         }
     }
@@ -499,7 +498,8 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 /// "Copy current song": "Artist – Title (Year)" on the clipboard.
 fn copy_current(app: &AppHandle, st: &AppState) -> Result<(), String> {
     use tauri_plugin_clipboard_manager::ClipboardExt;
-    let text = lookup::current_text(st).ok_or_else(|| i18n::t("err.nothing_playing"))?;
+    let text =
+        fxmp_app::api::current_song_text(st)?.ok_or_else(|| i18n::t("err.nothing_playing"))?;
     let handle = app.clone();
     app.run_on_main_thread(move || {
         if let Err(e) = handle.clipboard().write_text(text) {

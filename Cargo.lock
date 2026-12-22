@@ -2010,7 +2010,6 @@ dependencies = [
  "fxmp-app",
  "fxmp-core",
  "log",
- "rand 0.8.8",
  "serde",
  "serde_json",
  "souvlaki",
@@ -2022,7 +2021,6 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
- "tempfile",
  "tokio",
 ]
 

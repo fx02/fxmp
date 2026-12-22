@@ -10,9 +10,10 @@ use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, P
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::commands::{next_now, pause_now, play_pause_now, previous_now, spawn_action};
+use crate::commands::spawn_action;
 use crate::state::{self, lock, NowPlaying};
 use crate::tray::show_main_window;
+use fxmp_app::api::{next_now, pause_now, play_pause_now, previous_now};
 
 thread_local! {
     /// Lives on the main thread: Now Playing is only ever updated from there.
@@ -71,12 +72,12 @@ fn create_controls(app: &AppHandle) -> Result<MediaControls, String> {
 fn on_media_event(app: &AppHandle, event: MediaControlEvent) {
     log::debug!("media key: {event:?}");
     match event {
-        MediaControlEvent::Toggle => spawn_action(app, "play/pause", |app, st| {
-            play_pause_now(app, st, Command::TogglePause);
+        MediaControlEvent::Toggle => spawn_action(app, "play/pause", |_, st| {
+            play_pause_now(st, Command::TogglePause);
             Ok(())
         }),
-        MediaControlEvent::Play => spawn_action(app, "play", |app, st| {
-            play_pause_now(app, st, Command::Resume);
+        MediaControlEvent::Play => spawn_action(app, "play", |_, st| {
+            play_pause_now(st, Command::Resume);
             Ok(())
         }),
         MediaControlEvent::Pause | MediaControlEvent::Stop => {
@@ -85,8 +86,8 @@ fn on_media_event(app: &AppHandle, event: MediaControlEvent) {
                 Ok(())
             })
         }
-        MediaControlEvent::Next => spawn_action(app, "next", |app, st| {
-            next_now(app, st);
+        MediaControlEvent::Next => spawn_action(app, "next", |_, st| {
+            next_now(st);
             Ok(())
         }),
         MediaControlEvent::Previous => spawn_action(app, "previous", |_, st| previous_now(st)),

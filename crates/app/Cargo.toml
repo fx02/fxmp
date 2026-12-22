@@ -42,7 +42,3 @@ keyring = "3"
 
 [dev-dependencies]
 tempfile = "3"
-
-[features]
-# Test doubles (an in-memory password store, fake libraries) for other crates' tests.
-test-support = []
