@@ -293,7 +293,7 @@ fn spawn_audio_menu_thread(app: &AppHandle, rx: Receiver<()>) -> tauri::Result<(
             while rx.recv().is_ok() {
                 while rx.try_recv().is_ok() {}
                 let lang = i18n::current();
-                let settings = handle.state::<AppState>().settings.get();
+                let settings = handle.state::<state::Shared>().settings.get();
                 let devices = list_output_devices();
                 let volume = volume_entries(&lang, settings.volume);
                 let output = output_entries(&lang, &devices, settings.device.as_deref());
@@ -365,7 +365,7 @@ pub fn refresh_genres(app: &AppHandle) {
 
 /// Replaces the "Genre" items unless they would stay the same as `shown`.
 fn rebuild_genre_menu(app: &AppHandle, shown: &mut Vec<GenreEntry>) -> Result<(), String> {
-    let st = app.state::<AppState>();
+    let st = app.state::<state::Shared>();
     let genres = lock(&st.query).genres().map_err(|e| e.to_string())?;
     let entries = genre_entries(&i18n::current(), &genres, &st.settings.get().last_selection);
     if entries == *shown {
@@ -446,7 +446,7 @@ pub fn relabel(app: &AppHandle) {
     if let Err(e) = result {
         log::warn!("tray: {e}");
     }
-    let np = lock(&app.state::<AppState>().now_playing).clone();
+    let np = lock(&app.state::<state::Shared>().now_playing).clone();
     show_now_playing(app, np);
     // The genre entries now differ ("All", "Unknown"), so the submenu is rebuilt;
     // so do the volume steps and "System default".

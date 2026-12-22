@@ -2006,7 +2006,6 @@ dependencies = [
 name = "fxmp"
 version = "0.1.9"
 dependencies = [
- "auto-launch",
  "env_logger",
  "fxmp-app",
  "fxmp-core",

@@ -29,8 +29,6 @@ tauri-plugin-clipboard-manager = "2"
 # Desktop only: the tray, start at login, one instance, media keys.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
-# The old app's login item is removed after the migration (see migrate.rs).
-auto-launch = "0.6"
 tauri-plugin-single-instance = "2"
 souvlaki = "0.8.3"
 

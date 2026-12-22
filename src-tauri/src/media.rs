@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::{next_now, pause_now, play_pause_now, previous_now, spawn_action};
-use crate::state::{self, lock, AppState, NowPlaying};
+use crate::state::{self, lock, NowPlaying};
 use crate::tray::show_main_window;
 
 thread_local! {
@@ -133,7 +133,7 @@ fn update_now_playing(app: &AppHandle, np: Option<NowPlaying>) {
 
 /// Shows the notification if the `notify` setting is on (read each time).
 fn notify_track(app: &AppHandle, np: &NowPlaying) {
-    if !app.state::<AppState>().settings.get().notify {
+    if !app.state::<state::Shared>().settings.get().notify {
         return;
     }
     let (title, body) = notification_text(np);

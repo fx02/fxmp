@@ -6,7 +6,6 @@ mod lookup;
 #[cfg(desktop)]
 mod media;
 mod mic;
-mod migrate;
 #[cfg(mobile)]
 mod mobile;
 #[cfg(mobile)]
@@ -16,8 +15,7 @@ mod state;
 mod tray;
 
 use fxmp_app::{
-    connection, credentials, devdata, i18n, logfile, playlist, portable, provider, settings,
-    writer,
+    connection, credentials, devdata, i18n, logfile, playlist, portable, settings,
 };
 #[cfg(desktop)]
 use fxmp_app::tray_click;
@@ -79,11 +77,11 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Regular);
             let handle = app.handle();
-            state::AppState::init(handle)?;
+            state::init(handle)?;
             tray::init(handle)?;
             media::init(handle);
             mic::start(handle);
-            let st = handle.state::<state::AppState>();
+            let st = handle.state::<state::Shared>();
             let settings = st.settings.get();
             if let Err(e) = autostart::apply(handle, settings.autostart, true) {
                 log::warn!("start at login: {e}");
@@ -107,7 +105,7 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let to_tray = app
-                    .try_state::<state::AppState>()
+                    .try_state::<state::Shared>()
                     .is_none_or(|st| st.settings.get().close_to_tray);
                 api.prevent_close();
                 if to_tray {
@@ -195,7 +193,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
-                if let Some(st) = app.try_state::<state::AppState>() {
+                if let Some(st) = app.try_state::<state::Shared>() {
                     st.save_playlist_now();
                     if let Err(e) = st.settings.flush() {
                         log::warn!("cannot save settings on exit: {e}");

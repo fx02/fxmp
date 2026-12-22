@@ -14,7 +14,7 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::{pause_now, play_pause_now};
 use crate::i18n;
-use crate::state::{lock, AppState};
+use crate::state::{self, lock, AppState};
 
 pub use fxmp_app::mic::*;
 
@@ -60,7 +60,7 @@ pub fn level_changed(st: &AppState, percent: u8) {
 
 /// The window's answer (the bar's Lower / Pause / Ignore).
 pub fn respond(app: &AppHandle, answer: Answer) {
-    let st = app.state::<AppState>();
+    let st = app.state::<state::Shared>();
     let act = lock(&DUCKER).answer(answer, playing(&st));
     let _ = app.emit("mic-ask", false);
     if let Some(act) = act {
@@ -78,7 +78,7 @@ pub fn start(app: &AppHandle) {
             let mut unknown_logged = false;
             loop {
                 std::thread::sleep(POLL);
-                let st = app.state::<AppState>();
+                let st = app.state::<state::Shared>();
                 let settings = st.settings.get();
                 let mode = settings.mic_duck;
                 if mode == MicMode::Off && !lock(&DUCKER).active() {

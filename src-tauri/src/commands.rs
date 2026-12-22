@@ -35,13 +35,13 @@ type CmdResult<T> = Result<T, String>;
 /// Runs `f` on a new thread and waits for it without blocking the caller's thread.
 async fn run<T: Send + 'static>(
     app: AppHandle,
-    f: impl FnOnce(&AppHandle, &AppState) -> CmdResult<T> + Send + 'static,
+    f: impl FnOnce(&AppHandle, &state::Shared) -> CmdResult<T> + Send + 'static,
 ) -> CmdResult<T> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
         .name("command".into())
         .spawn(move || {
-            let st = app.state::<AppState>();
+            let st = app.state::<state::Shared>();
             let _ = tx.send(f(&app, &st));
         })
         .map_err(|e| e.to_string())?;
@@ -59,7 +59,7 @@ pub fn spawn_action(
     let spawned = std::thread::Builder::new()
         .name("action".into())
         .spawn(move || {
-            let st = app.state::<AppState>();
+            let st = app.state::<state::Shared>();
             if let Err(e) = f(&app, &st) {
                 log::warn!("{what}: {e}");
             }
@@ -608,7 +608,7 @@ pub async fn get_libraries(app: AppHandle) -> CmdResult<Vec<LibraryInfo>> {
 /// After a library changed: its tracks out of the playlist if it is off, and the
 /// views that show tracks reloaded.
 fn library_changed(app: &AppHandle, st: &AppState) {
-    if let Err(e) = state::prune_playlist(app, st) {
+    if let Err(e) = state::prune_playlist(st) {
         log::warn!("playlist after a library change: {e}");
     }
     let _ = app.emit("genres-changed", ());
@@ -655,7 +655,7 @@ pub async fn save_library(
         if changed {
             state::cancel_scan(st, Some(&i18n::t("scan.cancelled_settings")));
         }
-        st.forget_or_reconnect(app, &new);
+        st.forget_or_reconnect(&new);
         library_changed(app, st);
         let counts = lock(&st.query).library_track_counts().map_err(db_err)?;
         Ok(library_info(saved, &counts))
@@ -675,7 +675,7 @@ pub async fn set_library_enabled(app: AppHandle, id: LibraryId, enabled: bool) -
             .settings
             .change_and_save(|now| now.with_libraries_of(&new), |_, _| {})
             .map_err(|e| i18n::tf("err.save_settings", &[("error", &e.to_string())]))?;
-        st.forget_or_reconnect(app, &new);
+        st.forget_or_reconnect(&new);
         library_changed(app, st);
         Ok(())
     })
@@ -685,8 +685,8 @@ pub async fn set_library_enabled(app: AppHandle, id: LibraryId, enabled: bool) -
 /// Removes a library and its tracks: see [`state::remove_library`].
 #[tauri::command(rename_all = "snake_case")]
 pub async fn remove_library(app: AppHandle, id: LibraryId) -> CmdResult<()> {
-    run(app, move |app, _| {
-        state::remove_library(app, id)?;
+    run(app, move |app, st| {
+        state::remove_library(st, id)?;
         let _ = app.emit("libraries-changed", ());
         tray::refresh_genres(app);
         Ok(())
@@ -712,7 +712,7 @@ pub async fn get_connection_status(app: AppHandle) -> CmdResult<Option<StatusPay
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn start_scan(app: AppHandle) -> CmdResult<()> {
-    run(app, |app, _| state::start_scan(app)).await
+    run(app, |_, st| state::start_scan(st)).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -754,7 +754,7 @@ pub fn play_genres_now(app: &AppHandle, st: &AppState, keys: Vec<String>) -> Cmd
     st.settings.update(|s| s.last_selection = keys, |_| {});
     // The tray's genre menu lists the last selection.
     tray::refresh_genres(app);
-    st.playlist_changed(app);
+    st.playlist_changed();
     Ok(())
 }
 
@@ -769,7 +769,7 @@ pub async fn play_album(app: AppHandle, artist: String, album: String) -> CmdRes
         let queue = playlist::album_queue(&lock(&st.query), &artist, &album).map_err(db_err)?;
         lock(&st.playlist).replace(Selection::Album { artist, album }, queue);
         st.play_playlist();
-        st.playlist_changed(app);
+        st.playlist_changed();
         Ok(())
     })
     .await
@@ -1047,7 +1047,7 @@ fn edit_playlist<T>(
     if due_changed {
         st.player.send(Command::Requeue);
     }
-    st.playlist_changed(app);
+    st.playlist_changed();
     Ok(result)
 }
 
@@ -1223,7 +1223,7 @@ pub async fn playlist_play_filtered(app: AppHandle, filter: QueueFilter) -> CmdR
         }
         lock(&st.playlist).replace(selection, queue);
         st.play_playlist();
-        st.playlist_changed(app);
+        st.playlist_changed();
         Ok(())
     })
     .await
@@ -1427,7 +1427,7 @@ pub async fn lookup_artist(app: AppHandle, artist: String) -> CmdResult<()> {
 /// title; the tray uses [`lookup::open_current`] too).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn lookup_current(app: AppHandle) -> CmdResult<()> {
-    run(app, lookup::open_current).await
+    run(app, |app, st| lookup::open_current(app, st)).await
 }
 
 /// The current song as "Artist – Title (Year)", for copying; `None` when nothing
@@ -1719,13 +1719,13 @@ pub fn ban_current_now(app: &AppHandle, st: &AppState) -> CmdResult<()> {
         .map_err(db_err)?;
     st.player.send(Command::Next);
     lock(&st.playlist).queue.forget(id);
-    st.playlist_changed(app);
+    st.playlist_changed();
     Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn ban_current(app: AppHandle) -> CmdResult<()> {
-    run(app, ban_current_now).await
+    run(app, |app, st| ban_current_now(app, st)).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1937,7 +1937,7 @@ pub async fn reset_settings(app: AppHandle, forget_servers: bool) -> CmdResult<S
                 .filter(|id| new.library(*id).is_none())
                 .collect();
             state::delete_library_tracks(st, &gone)?;
-            if let Err(e) = state::prune_playlist(app, st) {
+            if let Err(e) = state::prune_playlist(st) {
                 log::warn!("playlist after the reset: {e}");
             }
             let _ = app.emit("genres-changed", ());
@@ -1945,7 +1945,7 @@ pub async fn reset_settings(app: AppHandle, forget_servers: bool) -> CmdResult<S
         }
         if servers_changed || forget_servers {
             state::cancel_scan(st, Some(&i18n::t("scan.cancelled_settings")));
-            st.forget_or_reconnect(app, &new);
+            st.forget_or_reconnect(&new);
         }
         // The tray's genre menu lists the (now cleared) last selection.
         tray::refresh_genres(app);
@@ -1962,7 +1962,7 @@ pub async fn reset_settings(app: AppHandle, forget_servers: bool) -> CmdResult<S
 /// "Clear library": see [`state::clear_library`].
 #[tauri::command(rename_all = "snake_case")]
 pub async fn clear_library(app: AppHandle) -> CmdResult<()> {
-    run(app, |app, _| state::clear_library(app)).await
+    run(app, |_, st| state::clear_library(st)).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
