@@ -1,0 +1,428 @@
+//! fxmp for Swift: [`FxmpCore`] is [`fxmp_app::App`] through UniFFI. Simple
+//! arguments cross as plain types; settings, libraries, genres, the playlist and
+//! the other payloads cross as JSON strings, exactly the serde payloads the web UI
+//! gets (Swift decodes them with `Codable`). Events reach Swift through
+//! [`EventSink`] with the web UI's event names and JSON payloads.
+//!
+//! Every method blocks: call it off the main thread. A panic in Rust comes back
+//! as [`FxmpError::Panic`], never across the FFI boundary.
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use fxmp_app::credentials::{self, CredentialStore, Keychain};
+use fxmp_app::state::Platform;
+use fxmp_app::{devdata, migrate, App, Host};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+
+uniffi::setup_scaffolding!();
+
+/// The Tauri app's data folder name (its bundle identifier).
+const TAURI_IDENTIFIER: &str = "hr.pvt.fxmp";
+
+/// Where the core keeps its data and passwords.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CoreConfig {
+    /// Absolute path of the folder for settings, catalog and playlist (created
+    /// if missing).
+    pub data_dir: String,
+    /// Keychain service the library passwords are stored under. Never the Tauri
+    /// app's ("fxmp", "fxmp-dev") or SMB Music Player's.
+    pub keychain_service: String,
+}
+
+/// What the core tells the app; called from background threads.
+#[uniffi::export(with_foreign)]
+pub trait EventSink: Send + Sync {
+    /// A UI event (`now-playing`, `connection-status`, `scan-progress` …) with
+    /// its JSON payload (`null` for none).
+    fn event(&self, name: String, json: String);
+    /// A warning the user must see.
+    fn alert(&self, text: String);
+    /// A system notification.
+    fn notify(&self, title: String, body: String);
+}
+
+#[derive(Debug, uniffi::Error)]
+pub enum FxmpError {
+    /// The operation failed; `message` is for the user (in the app's language).
+    Failed { message: String },
+    /// An argument (a JSON payload, the configuration) is not valid.
+    InvalidArgument { message: String },
+    /// A bug: Rust panicked.
+    Panic { message: String },
+}
+
+impl std::fmt::Display for FxmpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FxmpError::Failed { message }
+            | FxmpError::InvalidArgument { message }
+            | FxmpError::Panic { message } => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for FxmpError {}
+
+type Res<T> = Result<T, FxmpError>;
+
+fn failed(message: String) -> FxmpError {
+    FxmpError::Failed { message }
+}
+
+/// Runs `f`, turning a panic into [`FxmpError::Panic`].
+fn guard<T>(f: impl FnOnce() -> Res<T>) -> Res<T> {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|panic| {
+        let message = panic
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown panic".into());
+        Err(FxmpError::Panic { message })
+    })
+}
+
+fn to_json<T: Serialize>(value: &T) -> Res<String> {
+    serde_json::to_string(value).map_err(|e| failed(e.to_string()))
+}
+
+fn from_json<T: DeserializeOwned>(what: &str, json: &str) -> Res<T> {
+    serde_json::from_str(json).map_err(|e| FxmpError::InvalidArgument {
+        message: format!("{what}: {e}"),
+    })
+}
+
+fn index(value: u64) -> Res<usize> {
+    usize::try_from(value).map_err(|e| FxmpError::InvalidArgument {
+        message: e.to_string(),
+    })
+}
+
+/// The keychain services the native app must never use: the Tauri app's and
+/// SMB Music Player's.
+const FOREIGN_SERVICES: [&str; 4] = [
+    credentials::SERVICE,
+    devdata::DEV_SERVICE,
+    migrate::OLD_SERVICE,
+    migrate::OLD_DEV_SERVICE,
+];
+
+/// Checks `config` and returns the data folder.
+fn check_config(config: &CoreConfig) -> Res<PathBuf> {
+    let invalid = |message: String| FxmpError::InvalidArgument { message };
+    let service = config.keychain_service.trim();
+    if service.is_empty() {
+        return Err(invalid("the keychain service is empty".into()));
+    }
+    if FOREIGN_SERVICES.contains(&service) {
+        return Err(invalid(format!(
+            "keychain service \"{service}\" belongs to another app"
+        )));
+    }
+    let dir = PathBuf::from(&config.data_dir);
+    if !dir.is_absolute() {
+        return Err(invalid(format!(
+            "the data folder must be an absolute path: {}",
+            config.data_dir
+        )));
+    }
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    if name == TAURI_IDENTIFIER || name == migrate::OLD_IDENTIFIER {
+        return Err(invalid(format!(
+            "the data folder belongs to another app: {}",
+            dir.display()
+        )));
+    }
+    Ok(dir)
+}
+
+/// [`EventSink`] as the app's [`Host`].
+struct SinkHost(Arc<dyn EventSink>);
+
+impl Host for SinkHost {
+    fn emit(&self, event: &str, payload: serde_json::Value) {
+        self.0.event(event.to_string(), payload.to_string());
+    }
+
+    fn alert(&self, text: &str) {
+        self.0.alert(text.to_string());
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        self.0.notify(title.to_string(), body.to_string());
+    }
+
+    fn set_autostart(&self, _enabled: bool) -> Result<(), String> {
+        Err("start at login is not supported by the native app yet".into())
+    }
+}
+
+/// The running app: settings, libraries, the player, the playlist and scans.
+#[derive(uniffi::Object)]
+pub struct FxmpCore {
+    app: App,
+}
+
+#[uniffi::export]
+impl FxmpCore {
+    /// Opens settings, catalog and player in `config.data_dir` and starts the
+    /// background work; events go to `sink`.
+    #[uniffi::constructor]
+    pub fn new(config: CoreConfig, sink: Arc<dyn EventSink>) -> Res<Arc<Self>> {
+        guard(|| {
+            let dir = check_config(&config)?;
+            // One core per process: the service name lives as long as it does.
+            let service: &'static str =
+                Box::leak(config.keychain_service.trim().to_string().into_boxed_str());
+            let platform = Platform {
+                default_dirs: Box::new(move || Ok((dir.clone(), dir))),
+                credentials: Some(Box::new(move |_data_dir| {
+                    Arc::new(Keychain { service }) as Arc<dyn CredentialStore>
+                })),
+                fixed_dirs: true,
+            };
+            let app = App::start(Arc::new(SinkHost(sink)), platform).map_err(failed)?;
+            Ok(Arc::new(FxmpCore { app }))
+        })
+    }
+
+    /// Saves the playlist and the settings (on quit).
+    pub fn shutdown(&self) -> Res<()> {
+        guard(|| {
+            self.app.shutdown();
+            Ok(())
+        })
+    }
+
+    /// The settings (JSON `Settings`).
+    pub fn settings(&self) -> Res<String> {
+        guard(|| to_json(&self.app.settings()))
+    }
+
+    /// Saves `settings_json` (JSON `Settings`); a password given is stored for
+    /// the first library's primary or secondary server.
+    pub fn save_settings(
+        &self,
+        settings_json: String,
+        primary_password: Option<String>,
+        secondary_password: Option<String>,
+    ) -> Res<()> {
+        guard(|| {
+            let settings = from_json("settings", &settings_json)?;
+            self.app
+                .save_settings(settings, primary_password, secondary_password)
+                .map_err(failed)
+        })
+    }
+
+    /// The libraries (JSON array of `LibraryInfo`).
+    pub fn libraries(&self) -> Res<String> {
+        guard(|| to_json(&self.app.libraries().map_err(failed)?))
+    }
+
+    /// Adds (id 0) or changes a library (JSON `Library`); returns its JSON
+    /// `LibraryInfo`.
+    pub fn save_library(
+        &self,
+        library_json: String,
+        primary_password: Option<String>,
+        secondary_password: Option<String>,
+    ) -> Res<String> {
+        guard(|| {
+            let library = from_json("library", &library_json)?;
+            let saved = self
+                .app
+                .save_library(library, primary_password, secondary_password)
+                .map_err(failed)?;
+            to_json(&saved)
+        })
+    }
+
+    pub fn set_library_enabled(&self, id: i64, enabled: bool) -> Res<()> {
+        guard(|| self.app.set_library_enabled(id, enabled).map_err(failed))
+    }
+
+    pub fn remove_library(&self, id: i64) -> Res<()> {
+        guard(|| self.app.remove_library(id).map_err(failed))
+    }
+
+    /// Tests a server (`which`: "primary" or "secondary"; `server_json`: a JSON
+    /// `ServerConfig` from the form, else the saved one). Returns the JSON
+    /// status string (`"ok"` …).
+    pub fn test_connection(
+        &self,
+        library: Option<i64>,
+        which: String,
+        server_json: Option<String>,
+        password: Option<String>,
+    ) -> Res<String> {
+        guard(|| {
+            let server = server_json
+                .map(|json| from_json("server", &json))
+                .transpose()?;
+            let status = self
+                .app
+                .test_connection(library, which, server, password)
+                .map_err(failed)?;
+            to_json(&status)
+        })
+    }
+
+    pub fn retry_connection(&self) -> Res<()> {
+        guard(|| self.app.retry_connection().map_err(failed))
+    }
+
+    /// The connection status (JSON `StatusPayload`, or `null`).
+    pub fn connection_status(&self) -> Res<String> {
+        guard(|| to_json(&self.app.connection_status().map_err(failed)?))
+    }
+
+    /// The genres (JSON array of `Genre`).
+    pub fn genres(&self) -> Res<String> {
+        guard(|| to_json(&self.app.genres().map_err(failed)?))
+    }
+
+    /// Shuffles the genres `keys` (empty: everything) into the playlist and plays it.
+    pub fn play_genres(&self, keys: Vec<String>) -> Res<()> {
+        guard(|| self.app.play_genres(keys).map_err(failed))
+    }
+
+    pub fn toggle_pause(&self) -> Res<()> {
+        guard(|| self.app.toggle_pause().map_err(failed))
+    }
+
+    pub fn next(&self) -> Res<()> {
+        guard(|| self.app.next().map_err(failed))
+    }
+
+    pub fn previous(&self) -> Res<()> {
+        guard(|| self.app.previous().map_err(failed))
+    }
+
+    pub fn seek(&self, ms: u64) -> Res<()> {
+        guard(|| self.app.seek(ms).map_err(failed))
+    }
+
+    /// Volume 0.0 … 1.0.
+    pub fn set_volume(&self, volume: f32) -> Res<()> {
+        guard(|| self.app.set_volume(volume).map_err(failed))
+    }
+
+    /// The track playing (JSON `NowPlaying`, or `null`).
+    pub fn now_playing(&self) -> Res<String> {
+        guard(|| to_json(&self.app.now_playing().map_err(failed)?))
+    }
+
+    /// The position in the track (JSON `PositionPayload`, or `null`).
+    pub fn position(&self) -> Res<String> {
+        guard(|| to_json(&self.app.position().map_err(failed)?))
+    }
+
+    /// A page of the playlist (JSON `PlaylistPage`); `filter_json`: a JSON
+    /// `QueueFilter`.
+    pub fn playlist(&self, offset: u64, limit: u64, filter_json: Option<String>) -> Res<String> {
+        guard(|| {
+            let filter = filter_json
+                .map(|json| from_json("filter", &json))
+                .transpose()?;
+            let page = self
+                .app
+                .playlist(index(offset)?, index(limit)?, filter)
+                .map_err(failed)?;
+            to_json(&page)
+        })
+    }
+
+    pub fn playlist_randomize(&self) -> Res<()> {
+        guard(|| self.app.playlist_randomize().map_err(failed))
+    }
+
+    /// Removes the entry at `index` if it still is track `id`.
+    pub fn playlist_remove(&self, index: u64, id: i64) -> Res<()> {
+        guard(|| {
+            self.app
+                .playlist_remove(self::index(index)?, id)
+                .map_err(failed)
+        })
+    }
+
+    pub fn start_scan(&self) -> Res<()> {
+        guard(|| self.app.start_scan().map_err(failed))
+    }
+
+    pub fn cancel_scan(&self) -> Res<()> {
+        guard(|| self.app.cancel_scan().map_err(failed))
+    }
+
+    /// The scan state (JSON `ScanStatus`).
+    pub fn scan_status(&self) -> Res<String> {
+        guard(|| to_json(&self.app.scan_status().map_err(failed)?))
+    }
+
+    pub fn ban_current(&self) -> Res<()> {
+        guard(|| self.app.ban_current().map_err(failed))
+    }
+
+    /// The banned tracks (JSON array of `BannedTrack`).
+    pub fn banned(&self) -> Res<String> {
+        guard(|| to_json(&self.app.banned().map_err(failed)?))
+    }
+
+    pub fn unban(&self, id: i64) -> Res<()> {
+        guard(|| self.app.unban(id).map_err(failed))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(dir: &str, service: &str) -> CoreConfig {
+        CoreConfig {
+            data_dir: dir.into(),
+            keychain_service: service.into(),
+        }
+    }
+
+    #[test]
+    fn the_tauri_apps_keychain_and_folders_are_refused() {
+        for service in ["fxmp", "fxmp-dev", "smb-music-player", " fxmp ", ""] {
+            assert!(
+                check_config(&config("/tmp/x", service)).is_err(),
+                "{service:?}"
+            );
+        }
+        for dir in [
+            "/Users/a/Library/Application Support/hr.pvt.fxmp",
+            "/Users/a/Library/Application Support/hr.pvt.smb-music-player",
+            "relative/dir",
+        ] {
+            assert!(
+                check_config(&config(dir, "fxmp-native-test")).is_err(),
+                "{dir}"
+            );
+        }
+        assert_eq!(
+            check_config(&config("/tmp/fxmp-native", "fxmp-native")).unwrap(),
+            PathBuf::from("/tmp/fxmp-native")
+        );
+    }
+
+    #[test]
+    fn a_panic_becomes_an_error() {
+        let result: Res<()> = guard(|| panic!("boom"));
+        match result {
+            Err(FxmpError::Panic { message }) => assert_eq!(message, "boom"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn bad_json_is_an_invalid_argument() {
+        let result: Res<fxmp_app::settings::Settings> = from_json("settings", "{");
+        assert!(matches!(result, Err(FxmpError::InvalidArgument { .. })));
+    }
+}

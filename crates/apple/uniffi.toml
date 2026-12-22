@@ -1,0 +1,5 @@
+# Swift: `import FxmpCore`; the C header and module map are FxmpCoreFFI.
+[bindings.swift]
+module_name = "FxmpCore"
+ffi_module_name = "FxmpCoreFFI"
+ffi_module_filename = "FxmpCoreFFI"
