@@ -2008,11 +2008,9 @@ version = "0.1.9"
 dependencies = [
  "auto-launch",
  "env_logger",
+ "fxmp-app",
  "fxmp-core",
- "keyring",
  "log",
- "objc2-app-kit",
- "objc2-core-audio",
  "rand 0.8.8",
  "serde",
  "serde_json",
@@ -2027,6 +2025,24 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "fxmp-app"
+version = "0.1.0"
+dependencies = [
+ "auto-launch",
+ "fxmp-core",
+ "keyring",
+ "log",
+ "objc2-app-kit",
+ "objc2-core-audio",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "url",
  "windows-sys 0.60.2",
  "winreg",
 ]

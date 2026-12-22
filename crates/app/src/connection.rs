@@ -639,7 +639,7 @@ pub enum LibraryKind {
         source: LocalSource,
     },
     /// A library for tests whose check runs `probe` (reads an empty folder).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     Fake {
         probe: Box<dyn Fn() -> ConnStatus + Send + Sync>,
         source: LocalSource,
@@ -769,7 +769,7 @@ impl LibraryConn {
         match &self.kind {
             LibraryKind::Smb(s) => s.failover.as_ref(),
             LibraryKind::Local { source, .. } => source,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             LibraryKind::Fake { source, .. } => source,
         }
     }
@@ -785,7 +785,7 @@ impl LibraryConn {
         match &self.kind {
             LibraryKind::Smb(s) => s.probe(),
             LibraryKind::Local { root, .. } => folder_status(root).into(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             LibraryKind::Fake { probe, .. } => probe().into(),
         }
     }
@@ -806,7 +806,7 @@ impl LibraryConn {
     }
 
     /// A library whose check runs `probe` (tests).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn fake(id: LibraryId, probe: impl Fn() -> ConnStatus + Send + Sync + 'static) -> Self {
         Self {
             id,
@@ -884,7 +884,7 @@ impl Libraries {
     }
 
     /// These libraries (tests).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn from_conns(list: Vec<LibraryConn>) -> Self {
         Self {
             list: list.into_iter().map(Arc::new).collect(),
@@ -1441,7 +1441,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::copy(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../crates/core/tests/fixtures/tone.mp3"),
+                .join("../core/tests/fixtures/tone.mp3"),
             dir.path().join("a.mp3"),
         )
         .unwrap();
@@ -1712,7 +1712,7 @@ mod tests {
     /// Settings and a credential store from `.env.test` (primary `SMB_TEST_*`,
     /// secondary `SMB_TEST2_*`, blank values fall back to the primary's).
     fn live_settings() -> (Settings, MemoryStore) {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.env.test");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.env.test");
         let text = std::fs::read_to_string(path).expect(".env.test missing");
         let env: std::collections::HashMap<String, String> = text
             .lines()

@@ -12,8 +12,8 @@ pub const DEFAULT_LANGUAGE: &str = "en";
 
 /// Every language the app ships, by code. To add one, add its JSON file here.
 const LOCALES: &[(&str, &str)] = &[
-    ("en", include_str!("../../ui/locales/en.json")),
-    ("hr", include_str!("../../ui/locales/hr.json")),
+    ("en", include_str!("../../../ui/locales/en.json")),
+    ("hr", include_str!("../../../ui/locales/hr.json")),
 ];
 
 fn tables() -> &'static HashMap<&'static str, Map<String, Value>> {

@@ -23,7 +23,7 @@ use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n;
-use crate::state::lock;
+use crate::lock;
 
 pub type SharedPlaylist = Arc<Mutex<Playlist>>;
 

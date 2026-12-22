@@ -1,0 +1,48 @@
+[package]
+name = "fxmp-app"
+version = "0.1.0"
+edition = "2021"
+
+# The app's logic without a user interface: settings, libraries and their
+# connections, the playlist, the player state, scans. The Tauri shell
+# (src-tauri) and the native Apple apps drive it.
+[lib]
+name = "fxmp_app"
+
+[dependencies]
+fxmp-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+rand = "0.8"
+tokio = { version = "1", features = ["sync"] }
+# Lookup URLs are checked as a browser parses them.
+url = "2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# The old app's login item is removed after the migration (see migrate.rs).
+auto-launch = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+# NSEvent.doubleClickInterval (tray double click).
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
+# Whether the default input device is in use (mic.rs).
+objc2-core-audio = { version = "0.3", default-features = false, features = ["std", "AudioHardware"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+# GetDoubleClickTime (tray double click).
+windows-sys = { version = "0.60", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+# The microphone consent store (mic.rs).
+winreg = "0.56"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = "3"
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+# Test doubles (an in-memory password store, fake libraries) for other crates' tests.
+test-support = []

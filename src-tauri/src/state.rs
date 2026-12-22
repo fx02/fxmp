@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use fxmp_core::audio::output::CpalSinkFactory;
@@ -191,10 +191,7 @@ pub struct AppState {
     unreadable_changed: Mutex<Sender<()>>,
 }
 
-/// Locks a mutex, carrying on after a panic elsewhere (all state here stays valid).
-pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
+pub use fxmp_app::lock;
 
 impl AppState {
     /// Opens settings, catalog and player and starts the background threads.

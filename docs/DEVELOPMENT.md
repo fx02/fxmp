@@ -26,15 +26,15 @@ error and status texts), live in `ui/locales/<code>.json`: flat `"area.name"`
 keys, `{name}` placeholders, and plural texts as an object with one entry per
 plural category of the language (`one`/`other` in English; `one`/`few`/`other`
 in Croatian). English (`en.json`) is the fallback for any missing key. The
-backend compiles the same files in (`src-tauri/src/i18n.rs`) and hands them to
+backend compiles the same files in (`crates/app/src/i18n.rs`) and hands them to
 the window, so each text exists once.
 
 To add a language, e.g. German (`de`):
 
 1. Copy `ui/locales/en.json` to `ui/locales/de.json` and translate every value;
    set `"language.name"` to the language's own name ("Deutsch").
-2. Add `("de", include_str!("../../ui/locales/de.json"))` to `LOCALES` in
-   `src-tauri/src/i18n.rs`.
+2. Add `("de", include_str!("../../../ui/locales/de.json"))` to `LOCALES` in
+   `crates/app/src/i18n.rs`.
 3. Add the language's plural rule to `PLURAL_RULES` and its categories to
    `PLURAL_CATEGORIES` in `ui/lib.mjs`.
 4. Run `node --test ui/*.test.mjs`: it checks that the new file has exactly the

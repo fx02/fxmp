@@ -28,6 +28,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Core tests (live tests stay ignored)
         run: cargo test -p fxmp-core
+      - name: App logic tests
+        run: cargo test -p fxmp-app
       - name: App tests
         run: cargo test -p fxmp
       - name: Install tauri CLI
@@ -57,6 +59,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Core tests (live tests stay ignored)
         run: cargo test -p fxmp-core
+      - name: App logic tests
+        run: cargo test -p fxmp-app
       - name: App tests
         run: cargo test -p fxmp
       - name: Install tauri CLI

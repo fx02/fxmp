@@ -2,11 +2,6 @@ mod about;
 #[cfg(desktop)]
 mod autostart;
 mod commands;
-mod connection;
-mod credentials;
-mod devdata;
-mod i18n;
-mod logfile;
 mod lookup;
 #[cfg(desktop)]
 mod media;
@@ -16,17 +11,16 @@ mod migrate;
 mod mobile;
 #[cfg(mobile)]
 use mobile::{autostart, media, tray};
-mod playlist;
-mod portable;
-mod provider;
-mod settings;
 mod state;
 #[cfg(desktop)]
 mod tray;
-#[cfg(desktop)]
-mod tray_click;
-mod writer;
 
+use fxmp_app::{
+    connection, credentials, devdata, i18n, logfile, playlist, portable, provider, settings,
+    writer,
+};
+#[cfg(desktop)]
+use fxmp_app::tray_click;
 use tauri::Manager;
 #[cfg(desktop)]
 use tauri::WindowEvent;
