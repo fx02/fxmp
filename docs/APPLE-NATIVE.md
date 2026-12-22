@@ -1,7 +1,9 @@
 # Native Apple apps (macOS, iOS): preparation
 
 Status: steps 1 and 2 done (the logic is in `crates/app`, callable from Swift
-through `crates/apple`); the native apps are not started (decided 2026-12-22).
+through `crates/apple`); step 3, the macOS app, has its first version in
+`apple/macos` (player, genres, playlist, libraries, menu bar, media keys); the
+iOS app is not started (decided 2026-12-22).
 
 ## Goal
 
@@ -69,7 +71,7 @@ Old Macs decide the toolkit:
    "The Swift interface" below.
 3. macOS app (AppKit): player, genres, playlist, settings, menu bar, media
    keys, Keychain. Run it next to the Tauri build until it does everything that
-   one does.
+   one does. Started: see "The macOS app (step 3)" below.
 4. iOS app: the same views in a phone layout, background playback, the lock
    screen.
 5. Visualization in Metal on both.
@@ -99,7 +101,11 @@ try core.shutdown()                   // on quit: saves playlist and settings
   `playGenres`, `togglePause`, `next`, `previous`, `seek`, `setVolume`,
   `nowPlaying`, `position`, `playlist`, `playlistRandomize`, `playlistRemove`,
   `startScan`, `cancelScan`, `scanStatus`, `banCurrent`, `banned`, `unban`,
-  `shutdown`. Ids are `Int64`, indexes and milliseconds `UInt64`.
+  `setLanguage`, `shutdown`. Ids are `Int64`, indexes and milliseconds
+  `UInt64`.
+- `initLogging(logDir:)` (a free function, before `FxmpCore`): the core's log
+  goes to stderr and to `fxmp.log` in that folder (`info`, the `smb` crate from
+  `warn`, UTC times; rotated at 2 MB into `fxmp.old.log`).
 - `EventSink` (a Swift class): `event(name:json:)` with the web UI's event
   names (`now-playing`, `connection-status`, `scan-progress`, `genres-changed`
   …), `alert(text:)` and `notify(title:body:)`. Called from background threads.
@@ -148,6 +154,80 @@ and runs both: a fresh temporary data folder, the keychain service
 `fxmp-native-test` (nothing is written to it), reads of settings, libraries,
 genres, connection, scan and playlist, a refused bad JSON and a refused `fxmp`
 service. It exits 1 on any failure.
+
+## The macOS app (step 3)
+
+`apple/macos` is the native macOS app: Swift 5 language mode, AppKit only (no
+SwiftUI, no nibs, no Swift packages), deployment target macOS 10.13, universal
+(arm64 + x86_64), bundle id `hr.pvt.fxmp.native`, ad-hoc signed.
+
+```sh
+scripts/build-macos-native.sh            # core (build-apple-core.sh) + app, release
+scripts/build-macos-native.sh --no-core  # app only, over the existing core build
+scripts/build-macos-native.sh --debug    # a DEBUG build (see below)
+open apple/build/fxmp.app
+```
+
+The script runs the logic tests, compiles the sources with `swiftc` once per
+architecture (`-target <arch>-apple-macosx10.13`; arm64 comes out as 11.0, the
+first macOS for Apple Silicon), joins them with `lipo`, writes the bundle
+(`Info.plist` with the version of `src-tauri/tauri.conf.json`,
+`NSLocalNetworkUsageDescription`, the icon, `ui/locales/*.json`), copies the
+Swift runtime into `Contents/Frameworks` with `swift-stdlib-tool` (used only on
+macOS before 10.14.4; the binary looks in `/usr/lib/swift` first), signs ad hoc
+and prints the minimum macOS of each architecture. There is no Xcode project:
+the build is the script, and the sources are plain files. Note that
+`build-apple-core.sh` empties `apple/build` first, the app included.
+
+- `Sources/Logic`: what has no AppKit in it, ported from `ui/lib.mjs`: the JSON
+  payloads (`Codable`), the translation (`L10n`: the same `ui/locales` files,
+  read from the bundle at run time, the same plural rules and number grouping),
+  the connection status line (`connProblem`, `connStatusText`), library names,
+  scan progress and result texts, times. `apple/macos/Tests/run.sh` tests it
+  against the real locale files (plain `swiftc`, no XCTest).
+- `Sources/App`: `AppModel` (calls the core on a background queue, receives its
+  events on the main thread, views observe topics), the window (the player on
+  top; Genres, Playlist and Settings in tabs), the library form, the menu bar
+  item and the media controls.
+
+What it does: now playing (title, artist, album and year, genre), play/pause,
+previous, next, ban (with a question), position slider with times (from the
+`position` event), volume; the connection status line in the web UI's words,
+with Retry when the music cannot be read. Genres: filter, several selected,
+Play selected, double-click plays one; refresh / cancel the scan, with its
+progress and result. Playlist: every entry (loaded 200 at a time as it scrolls
+into view), the current one in bold, played ones grey, a text filter,
+Randomize, Remove, Show current. Settings: the libraries (on/off, add an SMB
+server, edit, remove, test the connection, refresh) and the language. The
+library form has the main and an optional backup server, each with its own
+test; the first library's servers are saved with `saveSettings`, the others
+with `saveLibrary`; passwords go to the keychain service `fxmp-native` through
+the core. The menu bar item shows the track and has play/pause, next,
+previous, show window and quit; media keys, Control Center and the Touch Bar
+work through `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter`. The log is
+`~/Library/Application Support/hr.pvt.fxmp.native/logs/fxmp.log`. Closing the
+window keeps the app in the menu bar; the Dock icon brings the window back.
+
+Not done yet: local-folder libraries (listed, switched and removed, but not
+added or edited), the Artists and Unreadable views, genre merges, adding to the
+playlist and moving entries, playlist export, banned tracks and unban, the
+playback settings (output device, crossfade, normalization, speakers),
+notifications on/off, start at login, the microphone, reset and clear, the
+mini player, lookups, the About box's build details. The app's own menus
+(Edit, Window, Hide) are in English: those words have no keys in
+`ui/locales`. Not yet tried on a real macOS 10.13 Mac.
+
+**Data during development.** The app always uses
+`~/Library/Application Support/hr.pvt.fxmp.native` and the keychain service
+`fxmp-native`. A DEBUG build (`--debug`) also reads `FXMP_NATIVE_DATA_DIR` (an
+absolute folder) and `FXMP_NATIVE_KEYCHAIN_SERVICE`, so it can run on a
+throwaway folder, and `FXMP_NATIVE_SHOW` (`playlist`, `settings`, `editor`) to
+open a view for a screenshot:
+
+```sh
+open -n --env FXMP_NATIVE_DATA_DIR=/tmp/fxmp-native-try \
+    --env FXMP_NATIVE_KEYCHAIN_SERVICE=fxmp-native-test apple/build/fxmp.app
+```
 
 ## What is needed
 
