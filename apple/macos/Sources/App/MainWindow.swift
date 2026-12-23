@@ -6,6 +6,8 @@ import AppKit
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let model: AppModel
     private var tabView: NSTabView?
+    private let toastLabel = NSTextField(wrappingLabelWithString: "")
+    private var toastTimer: Timer?
 
     init(model: AppModel) {
         self.model = model
@@ -20,6 +22,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if !window.setFrameUsingName("fxmp.main") { window.center() }
         build()
         model.observe(self, [.language]) { [weak self] in self?.build() }
+        model.observe(self, [.toast]) { [weak self] in self?.showToast() }
     }
 
     required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -61,6 +64,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             tabs.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             tabs.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
         ])
+        toastLabel.translatesAutoresizingMaskIntoConstraints = false
+        toastLabel.drawsBackground = true
+        toastLabel.backgroundColor = NSColor.windowBackgroundColor
+        toastLabel.isBordered = true
+        toastLabel.alignment = .center
+        toastLabel.isHidden = true
+        toastLabel.preferredMaxLayoutWidth = 520
+        content.addSubview(toastLabel)
+        NSLayoutConstraint.activate([
+            toastLabel.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            toastLabel.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
+            toastLabel.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor, constant: -48),
+        ])
         let frame = window.frame
         window.contentView = content
         window.setFrame(frame, display: true)
@@ -72,14 +88,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func selectTab(_ index: Int) {
+    func selectTab(_ index: Int, scrolledToEnd: Bool = false) {
         tabView?.selectTabViewItem(at: index)
         show()
+        if scrolledToEnd { (tabView?.selectedTabViewItem?.view as? SettingsView)?.scrollToEnd() }
     }
 
-    /// Opens the form for a new SMB library (Settings tab).
-    func addLibrary() {
+    /// Opens the form for a new SMB library or local folder (Settings tab).
+    func addLibrary(local: Bool = false) {
         selectTab(2)
-        (tabView?.selectedTabViewItem?.view as? SettingsView)?.addLibrary()
+        (tabView?.selectedTabViewItem?.view as? SettingsView)?.addLibrary(local: local)
+    }
+
+    /// The model's short message, for four seconds (ui/app.js toast).
+    private func showToast() {
+        toastLabel.stringValue = model.toastText
+        toastLabel.isHidden = model.toastText.isEmpty
+        toastTimer?.invalidate()
+        toastTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in
+            self?.toastLabel.isHidden = true
+        }
     }
 }

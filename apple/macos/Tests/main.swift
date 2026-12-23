@@ -118,6 +118,75 @@ expect(Texts.positionText(5_000, nil), "0:05", "no length")
 expect(Texts.trackLabel(artist: "A ", title: "T", year: 1991), "A – T (1991)", "track label")
 expect(Texts.trackLabel(artist: "", title: "", year: nil), "—", "nothing")
 
+// Settings, banned tracks, export
+let settings = try! JSON.decode(AppSettings.self, """
+{"primary":{"host":""},"volume":0.5,"device":null,"crossfade_enabled":true,"crossfade_secs":5,"normalize":false,"fill_speakers":true,"notify":true,"autostart":false,"language":"hr","resume_autoplay":false,"close_to_tray":true,"mini":false}
+""")
+expect("\(settings.crossfadeSecs) \(settings.notify) \(settings.device ?? "-")", "5 true -", "settings decode")
+let banned = try! JSON.decode([BannedTrack].self, """
+[{"id":3,"artist":"","title":"","year":null,"rel_path":"Rock/x.mp3"},{"id":4,"artist":"A","title":"T","year":1990,"rel_path":"y.mp3"}]
+""")
+expect(Texts.bannedLabel(banned[0]), "Rock/x.mp3", "an untagged banned track shows its path")
+expect(Texts.bannedLabel(banned[1]), "A – T (1990)", "a banned track's label")
+let hint = try! JSON.decode(ExportHint.self, #"{"file_stem":"Rock","music_folder":"F/MP3/","default_dir":null}"#)
+expect("\(hint.fileStem) \(hint.musicFolder) \(hint.defaultDir == nil)", "Rock F/MP3/ true", "export hint decodes")
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+let day = Date(timeIntervalSince1970: 1_797_930_303)
+expect(Texts.exportFileName("Rock", day, calendar: utc), "Rock 2026-12-22.m3u8", "export file name")
+expect(Texts.exportFileName("", day, calendar: utc), "Playlist 2026-12-22.m3u8", "export file name without a stem")
+expect(hr.t("playlist.exported", ["n": 3, "path": "/x.m3u8"]).contains("/x.m3u8") ? "ok" : "no", "ok", "export result names the path")
+
+expect(Texts.libraryLocation(libs[0], en), "smb://10.0.0.5/Music/MP3", "an SMB library's location")
+let unset = try! JSON.decode(LibraryInfo.self, """
+{"id":1,"name":"","enabled":true,"source":{"type":"smb","primary":{"host":"","share":"","root":"","username":"","domain":null,"enabled":true},"secondary":null},"location":"smb:///","tracks":0}
+""")
+expect(Texts.libraryLocation(unset, en), "No server set up", "no server instead of smb:///")
+
+let audio = try! JSON.decode(AudioPayload.self, #"{"volume":0.25,"device":null}"#)
+expectTrue(audio.volume == 0.25 && audio.device == nil, "audio-changed decodes the device")
+
+// Notification, devices, moves, About
+let note = Texts.notificationText(np)
+expect("\(note.title)|\(note.body)", "A – T|1991", "track notification")
+let devices = Texts.deviceChoices(["Speakers", "USB DAC"], saved: "AirPods", en)
+expect(devices.map { $0.title }.joined(separator: ", "), "System default, Speakers, USB DAC, AirPods (not connected)",
+       "a saved device that is gone stays listed")
+expectTrue(devices[0].name == nil && devices[3].name == "AirPods", "device names")
+expect("\(Texts.deviceChoices(["Speakers"], saved: "Speakers", en).count)", "2", "a connected saved device once")
+expect("\(Texts.moveTarget(index: 0, up: true, count: 3).map(String.init) ?? "nil")", "nil", "the first entry cannot go up")
+expect("\(Texts.moveTarget(index: 2, up: false, count: 3).map(String.init) ?? "nil")", "nil", "the last cannot go down")
+expect("\(Texts.moveTarget(index: 1, up: false, count: 3).map(String.init) ?? "nil")", "2", "down by one")
+expect(Texts.aboutLines(version: "0.1.9", commit: "abc1234", date: "2026-12-23", en).joined(separator: " | "),
+       "Version 0.1.9 | Build abc1234, 2026-12-23", "About lines")
+expect(Texts.aboutLines(version: "0.1.9", commit: nil, date: nil, hr).joined(separator: " | "),
+       "Verzija 0.1.9", "About without build details")
+
+// Menus: every key the app menu uses exists in both languages
+for key in ["appmenu.about", "appmenu.hide", "appmenu.hide_others", "appmenu.show_all", "appmenu.edit", "appmenu.undo",
+            "appmenu.redo", "appmenu.cut", "appmenu.copy", "appmenu.paste", "appmenu.select_all", "appmenu.window",
+            "appmenu.minimize", "appmenu.zoom", "appmenu.close", "appmenu.bring_all"] {
+    expectTrue(en.t(key) != key && hr.t(key) != key && en.t(key) != hr.t(key), "menu text \(key)")
+}
+
+// Start at login
+let agents = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("fxmp-loginitem-\(UUID().uuidString)")
+let exe = "/Applications/fxmp native.app/Contents/MacOS/fxmp"
+try! LoginItem.set(true, executable: exe, agentsFolder: agents)
+let agentFile = LoginItem.file(in: agents)
+expect(agentFile.lastPathComponent, "hr.pvt.fxmp.native.plist", "the LaunchAgent is the native app's")
+let agent = try! PropertyListSerialization.propertyList(from: Data(contentsOf: agentFile), format: nil) as! [String: Any]
+expect((agent["ProgramArguments"] as! [String]).joined(separator: "|"), exe + "|--autostart", "it starts this app at login")
+expectTrue(agent["RunAtLoad"] as? Bool == true && agent["Label"] as? String == "hr.pvt.fxmp.native", "label and RunAtLoad")
+expectTrue(!LoginItem.isStale(executable: exe, agentsFolder: agents), "the same app is not stale")
+expectTrue(LoginItem.isStale(executable: "/elsewhere/fxmp", agentsFolder: agents), "a moved app is stale")
+try! LoginItem.set(false, executable: exe, agentsFolder: agents)
+expectTrue(!FileManager.default.fileExists(atPath: agentFile.path), "off removes it")
+try! LoginItem.set(false, executable: exe, agentsFolder: agents)
+expectTrue(!LoginItem.isStale(executable: exe, agentsFolder: agents), "nothing to rewrite without a file")
+expectTrue(LoginItem.isAutostartLaunch(["/x", "--autostart"]) && !LoginItem.isAutostartLaunch(["/x"]), "the login argument")
+try? FileManager.default.removeItem(at: agents)
+
 if failures > 0 {
     print("\(failures) FAILED")
     exit(1)

@@ -37,6 +37,10 @@
 	<string>NSApplication</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>fxmp plays music from SMB shares on your local network.</string>
+	<key>FxmpCommit</key>
+	<string>@COMMIT@</string>
+	<key>FxmpBuildDate</key>
+	<string>@BUILD_DATE@</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>fx music player</string>
 </dict>

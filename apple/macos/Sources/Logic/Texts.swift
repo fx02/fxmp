@@ -152,3 +152,60 @@ func foldForSearch(_ text: String) -> String {
         .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
         .trimmingCharacters(in: .whitespaces)
 }
+
+extension Texts {
+    /// "<stem> 2026-12-23.m3u8" in local time (ui/lib.mjs exportFileName).
+    static func exportFileName(_ stem: String, _ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        func two(_ value: Int) -> String { value < 10 ? "0\(value)" : "\(value)" }
+        let day = "\(parts.year ?? 1970)-\(two(parts.month ?? 1))-\(two(parts.day ?? 1))"
+        return "\(stem.isEmpty ? "Playlist" : stem) \(day).m3u8"
+    }
+
+    /// The track notification: "Artist – Title" and the year (src-tauri media.rs).
+    static func notificationText(_ np: NowPlaying) -> (title: String, body: String) {
+        let title = [np.artist, np.title].map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " – ")
+        return (title, np.year.map(String.init) ?? "")
+    }
+
+    /// A banned track's label; its path when it has no tags.
+    static func bannedLabel(_ track: BannedTrack) -> String {
+        let label = trackLabel(artist: track.artist, title: track.title, year: track.year)
+        return label == "—" ? track.relPath : label
+    }
+
+    /// The output device list: the system default, every device, and the saved
+    /// one when it is not connected (ui/app.js loadDevices). `name` nil: default.
+    static func deviceChoices(_ names: [String], saved: String?, _ l: L10n) -> [(title: String, name: String?)] {
+        var choices: [(title: String, name: String?)] = [(l.t("settings.device_default"), nil)]
+        choices += names.map { ($0, $0) }
+        if let saved = saved, !saved.isEmpty, !names.contains(saved) {
+            choices.append((l.t("settings.device_missing", ["name": saved]), saved))
+        }
+        return choices
+    }
+
+    /// Where a library is; an SMB library without a server says so (not "smb:///").
+    static func libraryLocation(_ library: LibraryInfo, _ l: L10n) -> String {
+        if case let .smb(primary, _) = library.source, primary.host.trimmingCharacters(in: .whitespaces).isEmpty {
+            return l.t("conn.not_set_up")
+        }
+        return library.location
+    }
+
+    /// Where an entry moved up or down goes; nil at either end.
+    static func moveTarget(index: Int, up: Bool, count: Int) -> Int? {
+        let to = index + (up ? -1 : 1)
+        return to >= 0 && to < count ? to : nil
+    }
+
+    /// The About box's lines: version, then build (commit and date) when known.
+    static func aboutLines(version: String, commit: String?, date: String?, _ l: L10n) -> [String] {
+        var lines = [l.t("about.version", ["version": version])]
+        if let commit = commit, let date = date, !commit.isEmpty, !date.isEmpty {
+            lines.append(l.t("about.build", ["commit": commit, "date": date]))
+        }
+        return lines
+    }
+}

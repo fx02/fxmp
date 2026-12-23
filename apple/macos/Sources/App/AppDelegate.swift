@@ -8,6 +8,7 @@ import AppKit
 enum AppIdentity {
     static let dataFolderName = "hr.pvt.fxmp.native"
     static let keychainService = "fxmp-native"
+    static let projectURL = "https://github.com/fx02/fxmp"
 
     static func dataDir() -> URL {
         #if DEBUG
@@ -18,6 +19,19 @@ enum AppIdentity {
         #endif
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return support.appendingPathComponent(dataFolderName, isDirectory: true)
+    }
+
+    /// Where the login item goes: the user's LaunchAgents, or, in a debug build
+    /// on a throwaway data folder, a folder inside it (so a test run never
+    /// changes the real login items).
+    static func launchAgentsFolder() -> URL {
+        #if DEBUG
+        if let dir = ProcessInfo.processInfo.environment["FXMP_NATIVE_DATA_DIR"], dir.hasPrefix("/") {
+            return URL(fileURLWithPath: dir, isDirectory: true).appendingPathComponent("LaunchAgents")
+        }
+        #endif
+        let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+        return library.appendingPathComponent("LaunchAgents", isDirectory: true)
     }
 
     static func service() -> String {
@@ -36,8 +50,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var mediaControls: MediaControls?
     private let sink = Sink()
+    private var termSource: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        quitOnTerminateSignal()
         let dataDir = AppIdentity.dataDir()
         do {
             try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
@@ -59,13 +75,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mediaControls = MediaControls(model: model)
             model.observe(self, [.language]) { [weak self] in self?.buildMenu(model) }
             model.loadInitial()
-            window.show()
+            refreshLoginItem(enabled: settings["autostart"] as? Bool ?? false)
+            // A start at login stays in the menu bar once something is set up.
+            let configured = !(settings["libraries"] as? [Any] ?? []).isEmpty ||
+                !((settings["primary"] as? [String: Any])?["username"] as? String ?? "").isEmpty
+            if !(configured && LoginItem.isAutostartLaunch(CommandLine.arguments)) {
+                window.show()
+            }
             #if DEBUG
-            // For screenshots: FXMP_NATIVE_SHOW=genres|playlist|settings|editor.
+            // For screenshots: FXMP_NATIVE_SHOW=genres|playlist|settings|settings-end|editor|local|about.
             switch ProcessInfo.processInfo.environment["FXMP_NATIVE_SHOW"] {
             case "playlist"?: window.selectTab(1)
             case "settings"?: window.selectTab(2)
+            case "settings-end"?: window.selectTab(2, scrolledToEnd: true)
             case "editor"?: window.addLibrary()
+            case "local"?: window.addLibrary(local: true)
+            case "about"?: showAbout()
             default: break
             }
             #endif
@@ -75,13 +100,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// SIGTERM (`kill`, a shutdown script) quits like Cmd+Q, so the playlist and
+    /// the settings are saved.
+    private func quitOnTerminateSignal() {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { NSApp.terminate(nil) }
+        source.resume()
+        termSource = source
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         // Saves the playlist and the settings.
         try? model?.core.shutdown()
     }
 
-    /// Closing the window keeps the app in the menu bar; the Dock icon brings it back.
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    /// Closing the window keeps the app in the menu bar (the Dock icon brings it
+    /// back), unless "keep in the tray" is off.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !(model?.settings?.closeToTray ?? true)
+    }
+
+    /// An existing login item is written again when it starts another copy of the
+    /// app (moved since), as the Tauri app does at start.
+    private func refreshLoginItem(enabled: Bool) {
+        guard enabled, let executable = Bundle.main.executablePath else { return }
+        let folder = AppIdentity.launchAgentsFolder()
+        guard LoginItem.isStale(executable: executable, agentsFolder: folder) ||
+            !FileManager.default.fileExists(atPath: LoginItem.file(in: folder).path) else { return }
+        do {
+            try LoginItem.set(true, executable: executable, agentsFolder: folder)
+        } catch {
+            NSLog("fxmp: start at login: %@", error.localizedDescription)
+        }
+    }
+
+    // MARK: About
+
+    @objc private func showAbout() {
+        guard let model = model else { return }
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? ""
+        let lines = Texts.aboutLines(version: version, commit: info["FxmpCommit"] as? String,
+                                     date: info["FxmpBuildDate"] as? String, model.l10n)
+        let credits = NSMutableAttributedString()
+        let center = NSMutableParagraphStyle()
+        center.alignment = .center
+        let plain: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: center,
+        ]
+        // The panel shows the name, the version and the copyright line itself.
+        credits.append(NSAttributedString(string: lines.dropFirst().joined(separator: "\n") + "\n\n", attributes: plain))
+        var link = plain
+        link[.link] = URL(string: AppIdentity.projectURL)!
+        link[.foregroundColor] = NSColor.linkColor
+        credits.append(NSAttributedString(string: model.t("about.github"), attributes: link))
+        NSApp.orderFrontStandardAboutPanel(options: [
+            NSApplication.AboutPanelOptionKey.credits: credits,
+            NSApplication.AboutPanelOptionKey.applicationVersion: version,
+            // The bundle version is the same as the short one: not shown twice.
+            NSApplication.AboutPanelOptionKey(rawValue: "Version"): "",
+        ])
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { mainWindow?.show() }
@@ -95,31 +177,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let main = NSMenu()
 
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: t("settings.about") + " fxmp",
-                        action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(item(t("appmenu.about"), #selector(showAbout), ""))
         appMenu.addItem(.separator())
         appMenu.addItem(item(t("tabs.settings") + "…", #selector(showSettings), ","))
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide fxmp", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let others = appMenu.addItem(withTitle: "Hide Others",
+        appMenu.addItem(withTitle: t("appmenu.hide"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let others = appMenu.addItem(withTitle: t("appmenu.hide_others"),
                                      action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         others.keyEquivalentModifierMask = [.command, .option]
-        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: t("appmenu.show_all"),
+                        action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: t("tray.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         add(appMenu, title: "fxmp", to: main)
 
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu()
+        edit.addItem(withTitle: t("appmenu.undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: t("appmenu.redo"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        add(edit, title: "Edit", to: main)
+        edit.addItem(withTitle: t("appmenu.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: t("appmenu.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: t("appmenu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: t("appmenu.select_all"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        add(edit, title: t("appmenu.edit"), to: main)
 
-        let controls = NSMenu(title: t("tabs.player"))
+        let controls = NSMenu()
         controls.addItem(item(t("player.pause_resume"), #selector(togglePause), "p"))
         controls.addItem(item(t("player.next"), #selector(nextTrack), String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))))
         controls.addItem(item(t("player.previous"), #selector(previousTrack), String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))))
@@ -128,12 +210,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controls.addItem(item(t("tabs.playlist"), #selector(showPlaylist), "2"))
         add(controls, title: t("tabs.player"), to: main)
 
-        let window = NSMenu(title: "Window")
-        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let window = NSMenu()
+        window.addItem(withTitle: t("appmenu.minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: t("appmenu.zoom"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        window.addItem(withTitle: t("appmenu.close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         window.addItem(.separator())
         window.addItem(item(t("tray.show"), #selector(showMain), "0"))
-        add(window, title: "Window", to: main)
+        window.addItem(withTitle: t("appmenu.bring_all"),
+                       action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        add(window, title: t("appmenu.window"), to: main)
         NSApp.windowsMenu = window
 
         NSApp.mainMenu = main

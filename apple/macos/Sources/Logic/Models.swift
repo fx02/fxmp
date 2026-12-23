@@ -128,6 +128,7 @@ struct PlaylistPage: Decodable {
 
 struct AudioPayload: Decodable {
     let volume: Float
+    let device: String?
 }
 
 struct ServerConfig: Codable, Equatable {
@@ -194,3 +195,40 @@ struct LibraryInfo: Decodable {
 /// The id of the first library, whose servers are the settings' `primary` and
 /// `secondary`.
 let mainLibraryId: Int64 = 1
+
+/// The settings the native app shows outside the library forms (`Settings`).
+struct AppSettings: Decodable {
+    let language: String
+    let volume: Float
+    let device: String?
+    let crossfadeEnabled: Bool
+    let crossfadeSecs: Int
+    let normalize: Bool
+    let fillSpeakers: Bool
+    let notify: Bool
+    let autostart: Bool
+    let resumeAutoplay: Bool
+    let closeToTray: Bool
+}
+
+/// A banned track (`BannedTrack`).
+struct BannedTrack: Decodable {
+    let id: Int64
+    let artist: String
+    let title: String
+    let year: Int?
+    let relPath: String
+}
+
+/// Suggestions for the export dialog (`ExportHint`).
+struct ExportHint: Decodable {
+    let fileStem: String
+    let musicFolder: String
+    let defaultDir: String?
+}
+
+/// A finished export (`Exported`).
+struct Exported: Decodable {
+    let count: Int
+    let path: String
+}

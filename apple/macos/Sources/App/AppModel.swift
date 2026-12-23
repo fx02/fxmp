@@ -17,17 +17,31 @@ final class Sink: EventSink, @unchecked Sendable {
     }
 
     func notify(title: String, body: String) {
-        DispatchQueue.main.async {
-            let note = NSUserNotification()
-            note.title = title
-            note.informativeText = body
-            NSUserNotificationCenter.default.deliver(note)
+        DispatchQueue.main.async { Sink.deliver(title: title, body: body) }
+    }
+
+    /// The core's settings save asks for this; it writes or removes the LaunchAgent.
+    func setAutostart(enabled: Bool) -> String? {
+        guard let executable = Bundle.main.executablePath else { return "no executable path" }
+        do {
+            try LoginItem.set(enabled, executable: executable, agentsFolder: AppIdentity.launchAgentsFolder())
+            NSLog("fxmp: start at login %@", enabled ? "on" : "off")
+            return nil
+        } catch {
+            return error.localizedDescription
         }
+    }
+
+    static func deliver(title: String, body: String) {
+        let note = NSUserNotification()
+        note.title = title
+        note.informativeText = body
+        NSUserNotificationCenter.default.deliver(note)
     }
 }
 
 enum Topic {
-    case nowPlaying, position, status, libraries, genres, playlist, scan, volume, language
+    case nowPlaying, position, status, libraries, genres, playlist, scan, volume, language, settings, banned, toast
 }
 
 final class AppModel {
@@ -44,6 +58,10 @@ final class AppModel {
     private(set) var scanning = false
     /// The scan's progress, or how the last scan ended.
     private(set) var scanText = ""
+    private(set) var settings: AppSettings?
+    /// A short message for the user (shown for a few seconds).
+    private(set) var toastText = ""
+    private var notifiedTrack: Int64?
 
     private struct Observer {
         weak var owner: AnyObject?
@@ -118,6 +136,35 @@ final class AppModel {
             }
         })
         reloadLibraries()
+        reloadSettings()
+    }
+
+    func reloadSettings() {
+        run({ try $0.settings() }, done: { json in
+            guard let settings = try? JSON.decode(AppSettings.self, json) else { return }
+            self.settings = settings
+            self.changed(.settings)
+        })
+    }
+
+    /// Runs a settings change, then shows the saved settings (also after a
+    /// failure, so a switch the core refused flips back).
+    func changeSetting(_ work: @escaping (FxmpCore) throws -> Void) {
+        run(work, done: { self.reloadSettings() }, failed: { text in
+            UI.showError(text)
+            self.reloadSettings()
+        })
+    }
+
+    func toast(_ text: String) {
+        toastText = text
+        changed(.toast)
+    }
+
+    /// Tells the views the banned list (and with it the genre counts) changed.
+    func bannedChanged() {
+        changed(.banned)
+        changed(.genres)
     }
 
     /// Whether any library has somewhere to read from (the first one may have
@@ -153,7 +200,7 @@ final class AppModel {
         let track = Texts.trackLabel(artist: np.artist, title: np.title, year: np.year)
         guard UI.confirm(t("menu.ban_title", ["track": track]), t("menu.ban_text"),
                          ok: t("menu.ban"), cancel: t("common.cancel"), window: nil) else { return }
-        run({ try $0.banCurrent() })
+        run({ try $0.banCurrent() }, done: { self.bannedChanged() })
     }
 
     func setVolume(_ value: Float) {
@@ -199,6 +246,8 @@ final class AppModel {
             if let audio = JSON.optional(AudioPayload.self, json) {
                 volume = audio.volume
                 changed(.volume)
+                // The device list follows the tray; a volume change alone needs no reload.
+                if let settings = settings, settings.device != audio.device { reloadSettings() }
             }
         default:
             break
@@ -208,8 +257,19 @@ final class AppModel {
     private func setNowPlaying(_ json: String) {
         nowPlaying = JSON.optional(NowPlaying.self, json)
         if position?.id != nowPlaying?.id { position = nil }
+        notifyNewTrack()
         changed(.nowPlaying)
         changed(.playlist)
+    }
+
+    /// The track notification, once per new track, when the setting is on.
+    private func notifyNewTrack() {
+        let id = nowPlaying?.id
+        guard id != notifiedTrack else { return }
+        notifiedTrack = id
+        guard let np = nowPlaying, settings?.notify == true else { return }
+        let text = Texts.notificationText(np)
+        Sink.deliver(title: text.title, body: text.body)
     }
 
     private func setStatus(_ json: String) {

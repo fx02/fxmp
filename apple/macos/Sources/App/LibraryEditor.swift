@@ -1,7 +1,8 @@
-// The SMB library form, in a window of its own: name, on/off, the main server and an
-// optional backup server, each with a connection test. The first library's
-// servers are the settings' (saved with saveSettings), the others' are saved
-// with saveLibrary.
+// The library form, in a window of its own: name, on/off, and either an SMB
+// library's main server and optional backup server, each with a connection
+// test, or a local folder (chosen with the folder picker, with a check). The
+// first library's servers are the settings' (saved with saveSettings), the
+// others are saved with saveLibrary. A new library is read in straight away.
 
 import AppKit
 
@@ -75,7 +76,10 @@ private final class ServerFields {
 final class LibraryEditor: NSObject, NSWindowDelegate {
     private let model: AppModel
     private let library: LibraryInfo?
+    private let isLocal: Bool
     private let panel: NSWindow
+    private let pathField = NSTextField()
+    private let folderLabel = UI.wrapping()
     private let nameField = NSTextField()
     private let enabledBox: NSButton
     private var primary: ServerFields!
@@ -84,9 +88,10 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
     private var saveButton: NSButton!
     private var onClose: (() -> Void)?
 
-    init(model: AppModel, library: LibraryInfo?) {
+    init(model: AppModel, library: LibraryInfo?, local: Bool) {
         self.model = model
         self.library = library
+        self.isLocal = local
         func t(_ key: String, _ params: [String: Any] = [:]) -> String { model.t(key, params) }
         enabledBox = UI.checkbox(t("libraries.enabled"), nil, nil)
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600),
@@ -100,6 +105,9 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
             savedPrimary = p
             savedSecondary = s
         }
+        if case let .local(path)? = library?.source { pathField.stringValue = path }
+        pathField.placeholderString = "/Volumes/…"
+        pathField.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
         primary = ServerFields(saved: savedPrimary, model: model, target: self, test: #selector(testPrimary))
         secondary = ServerFields(saved: savedSecondary, model: model, target: self, test: #selector(testSecondary))
         nameField.stringValue = library?.name ?? ""
@@ -117,7 +125,7 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
             let name = Texts.libraryName(LibraryNaming(id: library.id, name: library.name, source: library.source), model.l10n)
             heading = model.t("libraries.editing", ["name": name])
         } else {
-            heading = model.t("libraries.new_smb")
+            heading = model.t(isLocal ? "libraries.new_local" : "libraries.new_smb")
         }
         panel.title = heading
         func section(_ key: String) -> NSTextField { UI.label(model.t(key), bold: true) }
@@ -127,10 +135,19 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
             [NSGridCell.emptyContentView, enabledBox],
         ]
         var sections: [Int] = []
-        for (key, fields) in [("settings.main_server", primary!), ("settings.backup_server", secondary!)] {
-            sections.append(rows.count)
-            rows.append([section(key), NSGridCell.emptyContentView])
-            rows += fields.rows(t)
+        if isLocal {
+            let choose = UI.button(model.t("libraries.choose_folder"), self, #selector(chooseFolder))
+            let check = UI.button(model.t("libraries.test_folder"), self, #selector(testFolder))
+            rows.append([UI.label(model.t("libraries.folder"), color: .secondaryLabelColor), pathField])
+            rows.append([NSGridCell.emptyContentView, UI.row([choose, check])])
+            rows.append([NSGridCell.emptyContentView, folderLabel])
+            folderLabel.preferredMaxLayoutWidth = 300
+        } else {
+            for (key, fields) in [("settings.main_server", primary!), ("settings.backup_server", secondary!)] {
+                sections.append(rows.count)
+                rows.append([section(key), NSGridCell.emptyContentView])
+                rows += fields.rows(t)
+            }
         }
         let grid = NSGridView(views: rows)
         grid.rowSpacing = 6
@@ -151,6 +168,9 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
         let content = NSView()
         UI.fill(content, with: column, inset: 20)
         panel.contentView = content
+        // As tall as the form: a local folder's is much shorter than a server's.
+        let fitting = content.fittingSize
+        panel.setContentSize(NSSize(width: max(520, fitting.width), height: fitting.height))
     }
 
     /// Shows the form over `window` (not as a panel: a panel would keep the app
@@ -172,6 +192,47 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         onClose?()
         onClose = nil
+    }
+
+    // MARK: local folder
+
+    @objc private func chooseFolder() {
+        let open = NSOpenPanel()
+        open.canChooseDirectories = true
+        open.canChooseFiles = false
+        open.allowsMultipleSelection = false
+        open.canCreateDirectories = false
+        open.message = model.t("libraries.choose_folder_title")
+        open.prompt = model.t("libraries.choose_folder").replacingOccurrences(of: "…", with: "")
+        let typed = pathField.stringValue.trimmingCharacters(in: .whitespaces)
+        if !typed.isEmpty { open.directoryURL = URL(fileURLWithPath: typed, isDirectory: true) }
+        open.beginSheetModal(for: panel) { response in
+            guard response == .OK, let url = open.url else { return }
+            self.pathField.stringValue = url.path
+            if self.nameField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty {
+                self.nameField.placeholderString = url.lastPathComponent
+            }
+            self.testFolder()
+        }
+    }
+
+    @objc private func testFolder() {
+        let path = pathField.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !path.isEmpty else {
+            showFolder(model.t("err.missing_folder"), ok: false)
+            return
+        }
+        showFolder(model.t("settings.testing"), ok: nil)
+        model.run({ try $0.testFolder(path: path) }, done: { json in
+            let status = JSON.string(json) ?? ""
+            self.showFolder(status == "ok" ? self.model.t("libraries.folder_ok") : Texts.connMessage(status, self.model.l10n),
+                            ok: status == "ok")
+        }, failed: { text in self.showFolder(text, ok: false) })
+    }
+
+    private func showFolder(_ text: String, ok: Bool?) {
+        folderLabel.stringValue = text
+        folderLabel.textColor = ok == nil ? .secondaryLabelColor : (ok! ? .systemGreen : .systemRed)
     }
 
     // MARK: test
@@ -212,21 +273,42 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
 
     @objc private func save() {
         errorLabel.stringValue = ""
+        let name = nameField.stringValue.trimmingCharacters(in: .whitespaces)
+        let enabled = enabledBox.state == .on
+        let isNew = library == nil
+        let failed = { (text: String) in
+            self.saveButton.isEnabled = true
+            self.errorLabel.stringValue = text
+        }
+        let saved = { (_: String) in
+            self.model.toast(self.model.t("libraries.saved"))
+            self.model.reloadLibraries()
+            // A new library: read it in straight away (ui/app.js does the same).
+            if isNew && enabled && !self.model.scanning { self.model.startScan() }
+            self.close()
+        }
+        if isLocal {
+            let path = pathField.stringValue.trimmingCharacters(in: .whitespaces)
+            if path.isEmpty {
+                errorLabel.stringValue = model.t("err.missing_folder")
+                return
+            }
+            let local = Library(id: library?.id ?? 0, name: name, enabled: enabled, source: .local(path: path))
+            guard let json = try? JSON.encode(local) else { return }
+            saveButton.isEnabled = false
+            model.run({ try $0.saveLibrary(libraryJson: json, primaryPassword: nil, secondaryPassword: nil) },
+                      done: saved, failed: failed)
+            return
+        }
         let primaryServer = primary.server
         let secondaryServer = secondary.isEmpty ? nil : secondary.server
         if !primaryServer.enabled && !(secondaryServer?.enabled ?? false) {
             errorLabel.stringValue = model.t("settings.no_server_on")
             return
         }
-        let name = nameField.stringValue.trimmingCharacters(in: .whitespaces)
-        let enabled = enabledBox.state == .on
         let primaryPassword = primary.typedPassword
         let secondaryPassword = secondaryServer == nil ? nil : secondary.typedPassword
         saveButton.isEnabled = false
-        let failed = { (text: String) in
-            self.saveButton.isEnabled = true
-            self.errorLabel.stringValue = text
-        }
         if library?.id == mainLibraryId {
             model.run({ core -> Void in
                 let json = try core.settings()
@@ -239,17 +321,17 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
                 try core.saveSettings(settingsJson: String(decoding: data, as: UTF8.self),
                                       primaryPassword: primaryPassword, secondaryPassword: secondaryPassword)
             }, done: {
-                self.model.reloadLibraries()
-                self.close()
+                self.model.reloadSettings()
+                saved("")
             }, failed: failed)
             return
         }
-        let saved = Library(id: library?.id ?? 0, name: name, enabled: enabled,
-                            source: .smb(primary: primaryServer, secondary: secondaryServer))
-        guard let json = try? JSON.encode(saved) else { return }
+        let smb = Library(id: library?.id ?? 0, name: name, enabled: enabled,
+                          source: .smb(primary: primaryServer, secondary: secondaryServer))
+        guard let json = try? JSON.encode(smb) else { return }
         model.run({ try $0.saveLibrary(libraryJson: json, primaryPassword: primaryPassword,
                                        secondaryPassword: secondaryPassword) },
-                  done: { _ in self.close() }, failed: failed)
+                  done: saved, failed: failed)
     }
 
     private static func object(_ server: ServerConfig) throws -> Any {

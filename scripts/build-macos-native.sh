@@ -34,6 +34,8 @@ if [ ! -f "$slice/libfxmp_apple.a" ] || [ ! -f "$root/apple/Generated/FxmpCore.s
 fi
 version="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)"
 minos=10.13
+commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+build_date="$(date -u +%Y-%m-%d)"
 
 echo "== logic tests"
 "$macos/Tests/run.sh" | tail -1
@@ -59,7 +61,7 @@ done
 lipo -create "$objects/fxmp-arm64" "$objects/fxmp-x86_64" -output "$app/Contents/MacOS/fxmp"
 strip -x "$app/Contents/MacOS/fxmp" 2>/dev/null || true
 
-sed "s/@VERSION@/$version/g" "$macos/Info.plist" > "$app/Contents/Info.plist"
+sed -e "s/@VERSION@/$version/g" -e "s/@COMMIT@/$commit/g" -e "s/@BUILD_DATE@/$build_date/g" "$macos/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 cp ui/locales/en.json ui/locales/hr.json "$app/Contents/Resources/locales/"
