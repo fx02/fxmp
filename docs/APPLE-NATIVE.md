@@ -1,9 +1,10 @@
 # Native Apple apps (macOS, iOS): preparation
 
 Status: steps 1 and 2 done (the logic is in `crates/app`, callable from Swift
-through `crates/apple`); step 3, the macOS app, has its first version in
-`apple/macos` (player, genres, playlist, libraries, menu bar, media keys); the
-iOS app is not started (decided 2026-12-22).
+through `crates/apple`); step 3, the macOS app, is in `apple/macos` (player,
+genres, playlist with moves and export, SMB and local-folder libraries,
+playback and general settings, banned tracks, start at login, menu bar, media
+keys); the iOS app is not started (decided 2026-12-22).
 
 ## Goal
 
@@ -101,20 +102,26 @@ try core.shutdown()                   // on quit: saves playlist and settings
   `playGenres`, `togglePause`, `next`, `previous`, `seek`, `setVolume`,
   `nowPlaying`, `position`, `playlist`, `playlistRandomize`, `playlistRemove`,
   `startScan`, `cancelScan`, `scanStatus`, `banCurrent`, `banned`, `unban`,
-  `setLanguage`, `shutdown`. Ids are `Int64`, indexes and milliseconds
-  `UInt64`.
+  `setLanguage`, `testFolder`, `playlistAddGenres`, `playlistMove`,
+  `playlistJump`, `playlistNew`, `playlistExportHint`, `playlistExport`,
+  `devices`, `setDevice`, `setCrossfade`, `setNormalize`, `setFillSpeakers`,
+  `setResumeAutoplay`, `setCloseToTray`, `setNotify`, `setAutostart`,
+  `shutdown`. Ids are `Int64`, indexes and milliseconds `UInt64`.
 - `initLogging(logDir:)` (a free function, before `FxmpCore`): the core's log
   goes to stderr and to `fxmp.log` in that folder (`info`, the `smb` crate from
   `warn`, UTC times; rotated at 2 MB into `fxmp.old.log`).
 - `EventSink` (a Swift class): `event(name:json:)` with the web UI's event
   names (`now-playing`, `connection-status`, `scan-progress`, `genres-changed`
-  …), `alert(text:)` and `notify(title:body:)`. Called from background threads.
+  …), `alert(text:)`, `notify(title:body:)` and `setAutostart(enabled:)`
+  (writes or removes the app's login item; returns why it failed, or `nil`).
+  Called from background threads.
 - Every method `throws FxmpError`: `Failed` (a message for the user),
   `InvalidArgument` (bad JSON or configuration) or `Panic` (a bug in Rust; a
   panic never crosses into Swift).
 - Every method blocks: call it off the main thread.
-- Start at login is not offered yet: saving settings with it on saves them and
-  then fails with the "start at login" error; step 3 adds it in Swift.
+- Start at login: `setAutostart(on:)` asks the sink first and saves the setting
+  only when that worked; every `saveSettings` also passes the saved value to
+  the sink, as the Tauri app does with its plugin.
 
 **Data and passwords during development.** The native app never shares the
 Tauri app's data: `CoreConfig.dataDir` holds settings, catalog and playlist,
@@ -193,36 +200,68 @@ the build is the script, and the sources are plain files. Note that
 What it does: now playing (title, artist, album and year, genre), play/pause,
 previous, next, ban (with a question), position slider with times (from the
 `position` event), volume; the connection status line in the web UI's words,
-with Retry when the music cannot be read. Genres: filter, several selected,
-Play selected, double-click plays one; refresh / cancel the scan, with its
-progress and result. Playlist: every entry (loaded 200 at a time as it scrolls
-into view), the current one in bold, played ones grey, a text filter,
-Randomize, Remove, Show current. Settings: the libraries (on/off, add an SMB
-server, edit, remove, test the connection, refresh) and the language. The
-library form has the main and an optional backup server, each with its own
-test; the first library's servers are saved with `saveSettings`, the others
-with `saveLibrary`; passwords go to the keychain service `fxmp-native` through
-the core. The menu bar item shows the track and has play/pause, next,
-previous, show window and quit; media keys, Control Center and the Touch Bar
-work through `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter`. The log is
-`~/Library/Application Support/hr.pvt.fxmp.native/logs/fxmp.log`. Closing the
-window keeps the app in the menu bar; the Dock icon brings the window back.
+with Retry when the music cannot be read; short messages ("Added 3 tracks…",
+"Library saved.") at the bottom of the window for four seconds.
 
-Not done yet: local-folder libraries (listed, switched and removed, but not
-added or edited), the Artists and Unreadable views, genre merges, adding to the
-playlist and moving entries, playlist export, banned tracks and unban, the
-playback settings (output device, crossfade, normalization, speakers),
-notifications on/off, start at login, the microphone, reset and clear, the
-mini player, lookups, the About box's build details. The app's own menus
-(Edit, Window, Hide) are in English: those words have no keys in
-`ui/locales`. Not yet tried on a real macOS 10.13 Mac.
+- Genres: filter, several selected, Play selected, Add to playlist (mixes the
+  selected genres into the playing playlist without stopping it), double-click
+  plays one; refresh / cancel the scan, with its progress and result.
+- Playlist: every entry (loaded 200 at a time as it scrolls into view), the
+  current one in bold, played ones grey, a text filter, Randomize, Remove,
+  Move up / Move down (▲ ▼), dragging an entry to another place (without a
+  filter: then rows are the playlist's positions), a double-click plays an
+  entry, Show current, and Export… (the web UI's question about the music
+  folder, "Export only filtered" when a filter is set, then a save panel at the
+  mounted music folder with `<playlist> <date>.m3u8`).
+- Settings (one scrolling page): the libraries (on/off, add an SMB server or a
+  local folder, edit, remove, test the connection or check the folder,
+  refresh; an SMB library without a server reads "No server set up"); Playback
+  (output device, with a saved one that is not connected still listed;
+  crossfade and its length 1–10 s; normalize; stereo on all speakers; resume
+  on start); General (notify when the track changes, start at login, closing
+  the window keeps fxmp in the menu bar — off: closing quits); the banned
+  tracks with Restore (several at once); the language.
+- The library form has the main and an optional backup server, each with its
+  own test, or for a local folder the path, Choose folder… (`NSOpenPanel`) and
+  Check folder; the first library's servers are saved with `saveSettings`, the
+  others with `saveLibrary`; passwords go to the keychain service
+  `fxmp-native` through the core. A new library that is on is scanned at once.
+- Notifications: a new track shows `Artist – Title` and the year when the
+  setting is on (`NSUserNotification`, the API macOS 10.13 has).
+- Start at login: a LaunchAgent `~/Library/LaunchAgents/hr.pvt.fxmp.native.plist`
+  (the native bundle id only; the Tauri app's login item is never touched)
+  that runs the app with `--autostart`, read by macOS at the next login.
+  `SMLoginItemSetEnabled` would need a login helper app inside the bundle and
+  its own signing, `SMAppService` macOS 13: a LaunchAgent works on 10.13 with
+  nothing else. At start an existing LaunchAgent that names another copy of
+  the app (moved since) is written again; a start at login stays in the menu
+  bar once a library is set up.
+- The app menu (About, Settings…, Hide, Hide Others, Show All, Quit), Edit,
+  Player and Window menus in the app's language (`appmenu.*` keys in
+  `ui/locales`, which the web UI does not use). About shows the version, the
+  build (commit and date, written into `Info.plist` by the build script) and a
+  link to the project page.
+- The menu bar item shows the track and has play/pause, next, previous, show
+  window and quit; media keys, Control Center and the Touch Bar work through
+  `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter`. The log is
+  `~/Library/Application Support/hr.pvt.fxmp.native/logs/fxmp.log`. SIGTERM
+  quits like Cmd+Q (playlist and settings saved).
+
+Not done yet: the Artists and Unreadable views (and with them adding single
+tracks or albums, "Play next" / "Add to end", and lookups), genre merges, the
+playlist's genre and year filters, Play filtered and New empty playlist (its
+text points to Artists), the microphone settings, reset settings and clear
+library, the mini player, copying the current song, the lookup service. Not
+yet tried on a real macOS 10.13 Mac.
 
 **Data during development.** The app always uses
 `~/Library/Application Support/hr.pvt.fxmp.native` and the keychain service
 `fxmp-native`. A DEBUG build (`--debug`) also reads `FXMP_NATIVE_DATA_DIR` (an
 absolute folder) and `FXMP_NATIVE_KEYCHAIN_SERVICE`, so it can run on a
-throwaway folder, and `FXMP_NATIVE_SHOW` (`playlist`, `settings`, `editor`) to
-open a view for a screenshot:
+throwaway folder, and `FXMP_NATIVE_SHOW` (`playlist`, `settings`,
+`settings-end`, `editor`, `local`, `about`) to open a view for a screenshot.
+With `FXMP_NATIVE_DATA_DIR` set, start at login writes its LaunchAgent into
+`<that folder>/LaunchAgents`, never into `~/Library/LaunchAgents`:
 
 ```sh
 open -n --env FXMP_NATIVE_DATA_DIR=/tmp/fxmp-native-try \
