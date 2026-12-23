@@ -935,7 +935,10 @@ fn on_player_event(st: &AppState, ev: Event) {
             };
             emit_now_playing(st, &np);
         }
-        Event::DeviceChanged(name) => log::info!("output device: {name}"),
+        Event::DeviceChanged(name) => {
+            log::info!("output device: {name}");
+            crate::rate_restore::device_opened(&name);
+        }
         Event::Position {
             id,
             ms,

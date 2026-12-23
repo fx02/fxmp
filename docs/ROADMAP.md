@@ -11,11 +11,11 @@ What the owner asked for that is not done yet. The order is not a priority.
 ## Idea: warn when the output device runs at a call-quality rate
 
 A USB or Bluetooth headset can be left at 8 or 16 kHz by a call app (seen with
-Teams on a USB headset), and fxmp then plays at that rate: music sounds like a
-phone line. fxmp already logs `output rate changed … Hz`. Show a quiet warning
-in the status line when the output device runs below 32 kHz, naming the device
-and where to change it (Audio MIDI Setup on macOS). fxmp does not change the
-rate itself: it is the whole device's, and a call in progress would glitch.
+Teams on a USB headset). On macOS fxmp now sets it back after the call (Done,
+0.1.10). What is left: a quiet warning in the status line when the output
+device still runs below 32 kHz (the restore is off, cannot tell whether an app
+records, failed, or on Windows/Linux), naming the device and where to change it
+(Audio MIDI Setup on macOS).
 
 ## Idea: visualization (MilkDrop style)
 
@@ -71,6 +71,7 @@ Tauri builds for iOS; the Android work (`src/mobile`) is the model.
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Headset back to full quality after a call** (2026-12-23, 0.1.10, macOS): a call app (Teams) that uses a headset's microphone drops the device to 8 or 16 kHz and leaves it there, and fxmp played at that rate. While its output device runs below 32 kHz fxmp checks every 5 s whether any app records; once none does, it sets the device back to the last music rate it saw on it (else 48 kHz, else its highest rate up to 48 kHz), one try per device. A rate change now reopens the same device at the new rate instead of falling back to the default one. Setting "Restore the headset's sample rate after calls", on by default. Also: a refresh that meets a running library check waits for its answer.
 - **Why it cannot connect** (2026-12-22, 0.1.9): the status and a popup say whether the password was refused, the share or folder is missing, or the server does not answer, naming the server; Change password opens its field. The log keeps the server's own error. macOS builds are signed with the stable identifier `hr.pvt.fxmp` and say why they need the local network, so the Local Network permission survives updates (before, every build had a new identifier and lost it: "No route to host").
 - **"Cannot connect" with Retry** (2026-11-23): the status names the share that did not answer, with no VPN guess, and a Retry button reconnects at once.
 - **Android app** (2026-11-21): test APK for Android 8+ (arm64, armv7), playback with the screen off, passwords in the Android Keystore.

@@ -1292,6 +1292,11 @@ pub fn set_fill_speakers(st: &AppState, b: bool) -> CmdResult<()> {
     Ok(())
 }
 
+pub fn set_restore_rate(st: &AppState, b: bool) -> CmdResult<()> {
+    st.settings.update(|s| s.restore_rate = b, |_| {});
+    Ok(())
+}
+
 pub fn ban_current(st: &AppState) -> CmdResult<()> {
     ban_current_now(st)
 }

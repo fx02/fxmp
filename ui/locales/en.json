@@ -110,6 +110,7 @@
   "settings.seconds": "{n} s",
   "settings.normalize": "Normalize volume",
   "settings.fill_speakers": "Play stereo on all speakers (5.1/7.1)",
+  "settings.restore_rate": "Restore the headset's sample rate after calls",
   "settings.library": "Library",
   "settings.refresh": "Refresh library",
   "settings.banned": "Banned tracks",

@@ -1743,6 +1743,7 @@ function renderSettings(s) {
   $("crossfade-label").textContent = t("settings.seconds", { n: s.crossfade_secs });
   $("normalize").checked = s.normalize;
   $("fill-speakers").checked = s.fill_speakers;
+  $("restore-rate").checked = s.restore_rate !== false;
   $("resume-autoplay").checked = s.resume_autoplay;
   $("close-to-tray").checked = s.close_to_tray;
   $("mic-duck").value = s.mic_duck || "lower";
@@ -2405,6 +2406,12 @@ function wire() {
   $("fill-speakers").addEventListener("change", (e) => {
     if (state.settings) state.settings.fill_speakers = e.target.checked;
     run("set_fill_speakers", { b: e.target.checked });
+  });
+  // macOS only: elsewhere an app does not set the device's sample rate.
+  $("restore-rate-row").hidden = !/Mac OS X/.test(navigator.userAgent);
+  $("restore-rate").addEventListener("change", (e) => {
+    if (state.settings) state.settings.restore_rate = e.target.checked;
+    run("set_restore_rate", { b: e.target.checked });
   });
   const sendMic = () => {
     const mic = {

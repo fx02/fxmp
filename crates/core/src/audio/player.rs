@@ -878,6 +878,12 @@ impl Engine {
     fn write_pending(&mut self) -> Step {
         let sink = self.sink.as_mut().expect("checked by caller");
         match sink.write(&self.pending[self.pending_pos..]) {
+            SinkWrite::Reopen => {
+                log::info!("output format changed; opening the device again");
+                self.sink = None;
+                self.sink_retry_at = None;
+                Step::Progress
+            }
             SinkWrite::DeviceLost => {
                 log::warn!("output device lost; switching to the default device");
                 self.sink = None;

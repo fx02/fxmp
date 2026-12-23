@@ -305,7 +305,11 @@ server's address), an **On** switch and (except the main one) **Remove**:
   default: on a quad, 5.1 or 7.1 output the rear and side speakers get the left
   and right channel and the centre gets both, each 3 dB quieter; the subwoofer
   channel stays silent and the driver sends it the bass; off: only the front
-  pair plays), "Resume playing automatically on start" (off by
+  pair plays), "Restore the headset's sample rate after calls" (macOS, on by
+  default: a call app such as Teams can leave a headset at 8 or 16 kHz after a
+  call, so music sounds like a phone line; once no app records any more, fxmp
+  sets the device back to the rate it had, else 48 kHz, and plays at it),
+  "Resume playing automatically on start" (off by
   default, so a start at login does not start music unasked) and "Default
   lookup service".
 - **Settings → Danger zone** (each asks for confirmation first):

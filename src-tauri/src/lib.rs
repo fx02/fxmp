@@ -79,6 +79,7 @@ pub fn run() {
             tray::init(handle)?;
             media::init(handle);
             mic::start(handle.state::<state::Shared>().inner().clone());
+            fxmp_app::rate_restore::start(handle.state::<state::Shared>().inner().clone());
             let st = handle.state::<state::Shared>();
             let settings = st.settings.get();
             if let Err(e) = autostart::apply(handle, settings.autostart, true) {
@@ -136,6 +137,7 @@ pub fn run() {
             commands::set_volume,
             commands::seek,
             commands::set_fill_speakers,
+            commands::set_restore_rate,
             commands::set_close_to_tray,
             commands::set_mini,
             commands::set_mic,

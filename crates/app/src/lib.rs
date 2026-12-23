@@ -15,6 +15,7 @@ pub mod migrate;
 pub mod playlist;
 pub mod portable;
 pub mod provider;
+pub mod rate_restore;
 pub mod settings;
 pub mod state;
 pub mod tray_click;

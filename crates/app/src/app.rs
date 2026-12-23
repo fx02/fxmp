@@ -26,6 +26,7 @@ impl App {
     pub fn start(host: Arc<dyn Host>, platform: Platform) -> Result<App, String> {
         let state = AppState::init(host, platform).map_err(|e| e.to_string())?;
         crate::mic::start(state.clone());
+        crate::rate_restore::start(state.clone());
         Ok(App { state })
     }
 

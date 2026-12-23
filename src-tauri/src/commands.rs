@@ -302,6 +302,11 @@ pub async fn set_fill_speakers(app: AppHandle, b: bool) -> CmdResult<()> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn set_restore_rate(app: AppHandle, b: bool) -> CmdResult<()> {
+    run(app, move |_, st| api::set_restore_rate(st, b)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn ban_current(app: AppHandle) -> CmdResult<()> {
     run(app, |_, st| api::ban_current(st)).await
 }
