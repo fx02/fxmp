@@ -8,6 +8,15 @@ What the owner asked for that is not done yet. The order is not a priority.
 - **A web version** hosted on Debian.
 - **Android:** local folders on the phone; a release build in CI.
 
+## Idea: warn when the output device runs at a call-quality rate
+
+A USB or Bluetooth headset can be left at 8 or 16 kHz by a call app (seen with
+Teams on a USB headset), and fxmp then plays at that rate: music sounds like a
+phone line. fxmp already logs `output rate changed … Hz`. Show a quiet warning
+in the status line when the output device runs below 32 kHz, naming the device
+and where to change it (Audio MIDI Setup on macOS). fxmp does not change the
+rate itself: it is the whole device's, and a call in progress would glitch.
+
 ## Idea: visualization (MilkDrop style)
 
 Below the player, where the views are, a visualization; a double click (a
