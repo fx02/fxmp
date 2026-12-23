@@ -1222,6 +1222,23 @@ pub fn set_close_to_tray(st: &AppState, on: bool) -> CmdResult<()> {
     Ok(())
 }
 
+/// "Notify when the track changes" (the shell reads it for each new track).
+pub fn set_notify(st: &AppState, on: bool) -> CmdResult<()> {
+    st.settings.update(|s| s.notify = on, |_| {});
+    Ok(())
+}
+
+/// "Start at login": the shell switches its login item first; the setting is
+/// saved only when that worked.
+pub fn set_autostart(st: &AppState, on: bool) -> CmdResult<()> {
+    st.host.set_autostart(on).map_err(|e| {
+        log::warn!("start at login: {e}");
+        i18n::tf("err.autostart_switch", &[("error", &e)])
+    })?;
+    st.settings.update(|s| s.autostart = on, |_| {});
+    Ok(())
+}
+
 /// Jumps to `ms` into the current track (the position slider).
 pub fn seek(st: &AppState, ms: u64) -> CmdResult<()> {
     st.player.send(Command::Seek(ms));

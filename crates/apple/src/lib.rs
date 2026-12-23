@@ -46,6 +46,8 @@ pub trait EventSink: Send + Sync {
     fn alert(&self, text: String);
     /// A system notification.
     fn notify(&self, title: String, body: String);
+    /// Switches start at login on or off; returns why it failed (`None`: done).
+    fn set_autostart(&self, enabled: bool) -> Option<String>;
 }
 
 #[derive(Debug, uniffi::Error)]
@@ -158,12 +160,11 @@ impl Host for SinkHost {
         self.0.notify(title.to_string(), body.to_string());
     }
 
-    /// Every settings save calls this: only switching it on fails.
+    /// The app writes or removes its login item.
     fn set_autostart(&self, enabled: bool) -> Result<(), String> {
-        if enabled {
-            Err("start at login is not supported by the native app yet".into())
-        } else {
-            Ok(())
+        match self.0.set_autostart(enabled) {
+            None => Ok(()),
+            Some(error) => Err(error),
         }
     }
 }
@@ -381,6 +382,107 @@ impl FxmpCore {
 
     pub fn unban(&self, id: i64) -> Res<()> {
         guard(|| self.app.unban(id).map_err(failed))
+    }
+
+    /// Tests a local folder: JSON status string (`"ok"` or `"missing"`).
+    pub fn test_folder(&self, path: String) -> Res<String> {
+        guard(|| to_json(&self.app.test_folder(path).map_err(failed)?))
+    }
+
+    /// Adds the genres' tracks to the playing playlist; returns how many.
+    pub fn playlist_add_genres(&self, keys: Vec<String>) -> Res<u64> {
+        guard(|| {
+            let added = self.app.playlist_add_genres(keys).map_err(failed)?;
+            Ok(added as u64)
+        })
+    }
+
+    /// Moves the entry at `from` (if it still is track `id`) to `to`.
+    pub fn playlist_move(&self, from: u64, to: u64, id: i64) -> Res<()> {
+        guard(|| {
+            self.app
+                .playlist_move(index(from)?, index(to)?, id)
+                .map_err(failed)
+        })
+    }
+
+    /// Plays the entry at `index` (if it still is track `id`) now.
+    pub fn playlist_jump(&self, index: u64, id: i64) -> Res<()> {
+        guard(|| {
+            self.app
+                .playlist_jump(self::index(index)?, id)
+                .map_err(failed)
+        })
+    }
+
+    /// A new empty playlist; the playing track plays on.
+    pub fn playlist_new(&self) -> Res<()> {
+        guard(|| self.app.playlist_new().map_err(failed))
+    }
+
+    /// Suggestions for the export dialog (JSON `ExportHint`).
+    pub fn playlist_export_hint(&self) -> Res<String> {
+        guard(|| to_json(&self.app.playlist_export_hint().map_err(failed)?))
+    }
+
+    /// Writes the playlist (what `filter_json`, a JSON `QueueFilter`, leaves of it)
+    /// as `.m3u8` to `path`; returns the JSON `Exported` (count and path).
+    pub fn playlist_export(&self, path: String, filter_json: Option<String>) -> Res<String> {
+        guard(|| {
+            let filter = filter_json
+                .map(|json| from_json("filter", &json))
+                .transpose()?;
+            let done = self
+                .app
+                .playlist_export(PathBuf::from(path), filter)
+                .map_err(failed)?;
+            to_json(&done)
+        })
+    }
+
+    /// The output devices' names (JSON array of strings).
+    pub fn devices(&self) -> Res<String> {
+        guard(|| to_json(&self.app.devices().map_err(failed)?))
+    }
+
+    /// `None`: the system's default output.
+    pub fn set_device(&self, name: Option<String>) -> Res<()> {
+        guard(|| self.app.set_device(name).map_err(failed))
+    }
+
+    /// Crossfade on or off and its length (1 … 10 s).
+    pub fn set_crossfade(&self, enabled: bool, secs: u8) -> Res<()> {
+        guard(|| {
+            self.app
+                .set_crossfade(enabled, secs.clamp(1, 10))
+                .map_err(failed)
+        })
+    }
+
+    pub fn set_normalize(&self, on: bool) -> Res<()> {
+        guard(|| self.app.set_normalize(on).map_err(failed))
+    }
+
+    pub fn set_fill_speakers(&self, on: bool) -> Res<()> {
+        guard(|| self.app.set_fill_speakers(on).map_err(failed))
+    }
+
+    pub fn set_resume_autoplay(&self, on: bool) -> Res<()> {
+        guard(|| self.app.set_resume_autoplay(on).map_err(failed))
+    }
+
+    pub fn set_close_to_tray(&self, on: bool) -> Res<()> {
+        guard(|| self.app.set_close_to_tray(on).map_err(failed))
+    }
+
+    pub fn set_notify(&self, on: bool) -> Res<()> {
+        guard(|| self.app.set_notify(on).map_err(failed))
+    }
+
+    /// Switches the login item (through `EventSink::set_autostart`), then saves
+    /// the setting.
+    pub fn set_autostart(&self, on: bool) -> Res<()> {
+        guard(|| self.app.set_autostart(on).map_err(failed))
     }
 
     /// Switches the language of the core's texts ("en", "hr") and saves it.

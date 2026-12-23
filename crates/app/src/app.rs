@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use fxmp_core::{LibraryId, TrackId};
 
-use crate::api::{self, BannedTrack, CmdResult, Genre, LibraryInfo};
+use crate::api::{self, BannedTrack, CmdResult, ExportHint, Exported, Genre, LibraryInfo};
 use crate::connection::{ConnStatus, StatusPayload};
 use crate::playlist::{PlaylistPage, QueueFilter};
 use crate::settings::{Library, ServerConfig, Settings};
@@ -177,5 +177,83 @@ impl App {
     /// saves it.
     pub fn set_language(&self, lang: String) -> CmdResult<()> {
         api::set_language(&self.state, lang)
+    }
+
+    /// "Test" for a local folder: "ok", or "missing".
+    pub fn test_folder(&self, path: String) -> CmdResult<ConnStatus> {
+        api::test_folder(path)
+    }
+
+    /// Adds the genres' tracks to the playing playlist; returns how many.
+    pub fn playlist_add_genres(&self, keys: Vec<String>) -> CmdResult<usize> {
+        api::playlist_add_genres(&self.state, keys)
+    }
+
+    /// Moves the entry at `from` (track `id`) to `to`.
+    pub fn playlist_move(&self, from: usize, to: usize, id: TrackId) -> CmdResult<()> {
+        api::playlist_move(&self.state, from, to, id)
+    }
+
+    /// Plays the entry at `index` (track `id`) now.
+    pub fn playlist_jump(&self, index: usize, id: TrackId) -> CmdResult<()> {
+        api::playlist_jump(&self.state, index, id)
+    }
+
+    /// A new empty playlist (the playing track plays on).
+    pub fn playlist_new(&self) -> CmdResult<()> {
+        api::playlist_new(&self.state)
+    }
+
+    /// Suggestions for the export dialog.
+    pub fn playlist_export_hint(&self) -> CmdResult<ExportHint> {
+        api::playlist_export_hint(&self.state)
+    }
+
+    /// Writes the playlist (what `filter` leaves of it) as `.m3u8` to `path`.
+    pub fn playlist_export(
+        &self,
+        path: std::path::PathBuf,
+        filter: Option<QueueFilter>,
+    ) -> CmdResult<Exported> {
+        api::export_to(&self.state, path, filter.as_ref())
+    }
+
+    /// The output devices' names.
+    pub fn devices(&self) -> CmdResult<Vec<String>> {
+        api::list_devices()
+    }
+
+    /// `None`: the system's default output.
+    pub fn set_device(&self, name: Option<String>) -> CmdResult<()> {
+        api::set_device(&self.state, name)
+    }
+
+    pub fn set_crossfade(&self, enabled: bool, secs: u8) -> CmdResult<()> {
+        api::set_crossfade(&self.state, enabled, secs)
+    }
+
+    pub fn set_normalize(&self, on: bool) -> CmdResult<()> {
+        api::set_normalize(&self.state, on)
+    }
+
+    pub fn set_fill_speakers(&self, on: bool) -> CmdResult<()> {
+        api::set_fill_speakers(&self.state, on)
+    }
+
+    pub fn set_resume_autoplay(&self, on: bool) -> CmdResult<()> {
+        api::set_resume_autoplay(&self.state, on)
+    }
+
+    pub fn set_close_to_tray(&self, on: bool) -> CmdResult<()> {
+        api::set_close_to_tray(&self.state, on)
+    }
+
+    pub fn set_notify(&self, on: bool) -> CmdResult<()> {
+        api::set_notify(&self.state, on)
+    }
+
+    /// Switches the login item through the host, then saves the setting.
+    pub fn set_autostart(&self, on: bool) -> CmdResult<()> {
+        api::set_autostart(&self.state, on)
     }
 }

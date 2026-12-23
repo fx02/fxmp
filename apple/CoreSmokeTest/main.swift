@@ -19,6 +19,7 @@ final class Sink: EventSink, @unchecked Sendable {
 
     func alert(text: String) { print("alert: \(text)") }
     func notify(title: String, body: String) { print("notify: \(title): \(body)") }
+    func setAutostart(enabled: Bool) -> String? { enabled ? "no login item in the smoke test" : nil }
 
     var received: [String] {
         lock.lock()
@@ -128,6 +129,25 @@ do {
         fail("broken settings JSON was accepted")
     } catch FxmpError.InvalidArgument(let message) {
         check(true, "broken JSON refused: \(message)")
+    }
+
+    let devices = decode([String].self, try core.devices())
+    check(true, "devices: \(devices.count)")
+
+    let hint = try core.playlistExportHint()
+    check(hint.contains("\"file_stem\""), "export hint: \(hint)")
+
+    let missing = try core.testFolder(path: dataDir.appendingPathComponent("no-such-folder").path)
+    check(missing == "\"missing\"", "a missing folder: \(missing)")
+    check(try core.testFolder(path: dataDir.path) == "\"ok\"", "the data folder reads")
+
+    try core.setNotify(on: true)
+    check(try core.settings().contains("\"notify\":true"), "notify saved")
+    do {
+        try core.setAutostart(on: true)
+        fail("start at login was saved although the sink refused it")
+    } catch FxmpError.Failed(let message) {
+        check(try core.settings().contains("\"autostart\":false"), "a refused login item is not saved: \(message)")
     }
 
     try core.shutdown()
