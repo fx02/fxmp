@@ -5,7 +5,7 @@
 //! threads, never on an async runtime thread.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -657,37 +657,47 @@ pub struct LibraryConn {
 
 /// At most one check of a library at a time: a check that hangs (a network volume
 /// whose server stopped answering can block a folder listing for good) is not
-/// joined by a new thread every round.
+/// joined by a new thread every round. A caller that comes while a check runs
+/// gets that check's answer (the first scan at start meets the monitor's first
+/// check, and must not read "missing" from it).
 #[derive(Default)]
 pub struct CheckSlot {
-    running: std::sync::atomic::AtomicBool,
+    /// Who waits for the check in flight; `None` while none runs.
+    waiting: Mutex<Option<Vec<Sender<Probe>>>>,
 }
 
 impl CheckSlot {
-    /// Runs `probe` on its own thread, unless the previous check is still running
-    /// (then `None`). The result comes through the returned channel.
+    /// Runs `probe` on its own thread, or waits for the check already running
+    /// (`probe` is then dropped). The result comes through the returned channel;
+    /// `None` only if no thread could be started.
     pub fn start(
         self: &Arc<Self>,
         probe: impl FnOnce() -> Probe + Send + 'static,
     ) -> Option<Receiver<Probe>> {
-        use std::sync::atomic::Ordering;
-        if self.running.swap(true, Ordering::SeqCst) {
-            return None;
-        }
         let (tx, rx) = std::sync::mpsc::channel();
+        {
+            let mut waiting = crate::state::lock(&self.waiting);
+            if let Some(list) = waiting.as_mut() {
+                list.push(tx);
+                return Some(rx);
+            }
+            *waiting = Some(vec![tx]);
+        }
         let slot = self.clone();
         let spawned = std::thread::Builder::new()
             .name("library-check".into())
             .spawn(move || {
                 let status = probe();
-                slot.running.store(false, Ordering::SeqCst);
-                let _ = tx.send(status);
+                let list = crate::state::lock(&slot.waiting).take().unwrap_or_default();
+                for tx in list {
+                    let _ = tx.send(status.clone());
+                }
             });
         match spawned {
             Ok(_) => Some(rx),
             Err(e) => {
                 log::warn!("cannot start a library check: {e}");
-                self.running.store(false, Ordering::SeqCst);
+                crate::state::lock(&self.waiting).take();
                 None
             }
         }
@@ -1569,9 +1579,20 @@ mod tests {
                 ConnStatus::Ok.into()
             })
             .unwrap();
-        // The next rounds start no thread while it hangs, and say it is unreachable.
-        assert!(slot.start(|| ConnStatus::Ok.into()).is_none());
-        let got = probe_all(vec![(4, String::new(), None)], Duration::from_secs(1));
+        // The next rounds start no thread while it hangs: they wait for it, and
+        // say it is unreachable when it does not answer in time.
+        let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = started.clone();
+        let joined = slot
+            .start(move || {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                ConnStatus::Missing.into()
+            })
+            .unwrap();
+        let got = probe_all(
+            vec![(4, String::new(), slot.start(|| ConnStatus::Ok.into()))],
+            Duration::from_millis(200),
+        );
         assert_eq!(got[0].status, ConnStatus::Timeout);
         // A refresh waiting on it is let go by Cancel at once.
         let cancel = std::sync::atomic::AtomicBool::new(true);
@@ -1585,6 +1606,12 @@ mod tests {
             wait_check(&rx, Instant::now() + Duration::from_secs(5), &never),
             Some(ConnStatus::Ok.into())
         );
+        // Who joined it gets its answer; the joining probe never ran.
+        assert_eq!(
+            wait_check(&joined, Instant::now() + Duration::from_secs(5), &never),
+            Some(ConnStatus::Ok.into())
+        );
+        assert!(!started.load(std::sync::atomic::Ordering::SeqCst));
         let deadline = Instant::now() + Duration::from_secs(5);
         let again = loop {
             if let Some(rx) = slot.start(|| ConnStatus::Missing.into()) {
