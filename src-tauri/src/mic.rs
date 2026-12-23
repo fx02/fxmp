@@ -298,6 +298,14 @@ pub fn in_use(_apps: &[String]) -> Option<bool> {
     mac::any_process_recording().or_else(mac::default_input_running)
 }
 
+/// Whether some other process records from any input device (`None`: cannot
+/// tell, before macOS 14.2). Stricter than [`in_use`]: the default-input fallback
+/// misses a call on a headset's microphone that is not the default input.
+#[cfg(target_os = "macos")]
+pub fn recording_anywhere() -> Option<bool> {
+    mac::any_process_recording()
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use objc2_core_audio::{

@@ -120,6 +120,9 @@ pub struct Settings {
     pub normalize: bool,
     /// Spread stereo over all speakers of a 5.1/7.1 output.
     pub fill_speakers: bool,
+    /// macOS: put the output device back to a music sample rate after a call
+    /// left it at a call rate (see `rate_restore`).
+    pub restore_rate: bool,
     pub notify: bool,
     pub autostart: bool,
     /// Genre keys of the last genre selection (empty = all).
@@ -158,6 +161,7 @@ impl Default for Settings {
             crossfade_secs: 5,
             normalize: true,
             fill_speakers: true,
+            restore_rate: true,
             notify: false,
             autostart: false,
             last_selection: Vec::new(),
@@ -477,6 +481,7 @@ mod tests {
         assert!(s.crossfade_enabled);
         assert_eq!(s.crossfade_secs, 5);
         assert!(s.normalize);
+        assert!(s.restore_rate);
         assert!(!s.notify);
         assert!(!s.autostart);
         assert_eq!(s.volume, 0.7);
@@ -523,6 +528,7 @@ mod tests {
             crossfade_secs: 9,
             normalize: false,
             fill_speakers: false,
+            restore_rate: false,
             notify: true,
             autostart: true,
             last_selection: vec!["rock".into()],

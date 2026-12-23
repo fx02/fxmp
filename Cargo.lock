@@ -2004,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "fxmp"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "auto-launch",
  "env_logger",
@@ -2013,6 +2013,7 @@ dependencies = [
  "log",
  "objc2-app-kit",
  "objc2-core-audio",
+ "objc2-core-foundation",
  "rand 0.8.8",
  "serde",
  "serde_json",

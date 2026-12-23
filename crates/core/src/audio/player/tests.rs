@@ -67,6 +67,8 @@ struct FakeSink {
     paced: Option<(Instant, f64)>,
     written: usize,
     lose_after: Option<usize>,
+    /// What it says once `lose_after` is reached.
+    lost_as: SinkWrite,
 }
 
 impl Sink for FakeSink {
@@ -75,7 +77,7 @@ impl Sink for FakeSink {
     }
     fn write(&mut self, stereo: &[f32]) -> SinkWrite {
         if self.lose_after.is_some_and(|n| self.written >= n) {
-            return SinkWrite::DeviceLost;
+            return self.lost_as;
         }
         let mut n = stereo.len();
         if let Some((start, speed)) = self.paced {
@@ -97,6 +99,8 @@ struct FakeFactory {
     speed: Option<f64>,
     /// The first sink opened reports `DeviceLost` after this many samples.
     lose_first_after: Option<usize>,
+    /// ... or `Reopen` (its rate changed) instead.
+    reopen_first: bool,
     /// Sample rate of sinks after the first one.
     later_rate: u32,
 }
@@ -121,6 +125,11 @@ impl SinkFactory for FakeFactory {
             paced: self.speed.map(|v| (Instant::now(), v)),
             written: 0,
             lose_after,
+            lost_as: if self.reopen_first {
+                SinkWrite::Reopen
+            } else {
+                SinkWrite::DeviceLost
+            },
         };
         Ok((Box::new(sink), device.unwrap_or("Fake default").to_string()))
     }
@@ -132,6 +141,7 @@ struct Opts {
     /// Paced at this multiple of real time (overrides `paced`).
     speed: Option<f64>,
     lose_first_after: Option<usize>,
+    reopen_first: bool,
     later_rate: Option<u32>,
     cfg: PlayerConfig,
     source: Option<Arc<dyn MusicSource>>,
@@ -155,6 +165,7 @@ impl Harness {
             opened: opened.clone(),
             speed: opts.speed.or(opts.paced.then_some(1.0)),
             lose_first_after: opts.lose_first_after,
+            reopen_first: opts.reopen_first,
             later_rate: opts.later_rate.unwrap_or(RATE),
         };
         let source = opts
@@ -677,6 +688,29 @@ fn picking_the_open_device_again_keeps_it_but_recovers_after_a_fallback() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(h.opened.lock().unwrap().len(), 3, "not reopened");
     h.player.send(Command::Stop);
+}
+
+#[test]
+fn a_rate_change_reopens_the_chosen_device_at_the_new_rate() {
+    let mut h = Harness::new(Opts {
+        lose_first_after: Some(RATE as usize * 2),
+        reopen_first: true,
+        later_rate: Some(44_100),
+        ..Default::default()
+    });
+    let usb = || Some("Fake USB".to_string());
+    h.player.send(Command::SetDevice(usb()));
+    h.play(vec![tone(1, 500)]);
+    h.wait("first open", 5, |e| {
+        *e == Event::DeviceChanged("Fake USB".into())
+    });
+    h.wait("reopened", 5, |e| {
+        *e == Event::DeviceChanged("Fake USB".into())
+    });
+    h.wait("idle", 30, |e| *e == Event::Idle);
+    // The same device, not a fallback to the default one.
+    assert_eq!(*h.opened.lock().unwrap(), [usb(), usb()]);
+    assert_eq!(h.calls(), [Call::Played(1, None)]);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "fxmp"
-version = "0.1.9"
+version = "0.1.10"
 edition = "2021"
 
 [build-dependencies]
@@ -39,6 +39,8 @@ keyring = { version = "3", features = ["apple-native"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
 # Whether the default input device is in use (mic.rs).
 objc2-core-audio = { version = "0.3", default-features = false, features = ["std", "AudioHardware"] }
+# Device names from CoreAudio (rate_restore.rs); already in the tree through objc2-core-audio.
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

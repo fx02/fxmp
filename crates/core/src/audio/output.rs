@@ -61,6 +61,9 @@ pub enum SinkWrite {
     Ok(usize),
     /// The device failed or disappeared; the sink is unusable.
     DeviceLost,
+    /// The device's format changed (its sample rate, set by another app or by
+    /// fxmp after a call): open the same device again.
+    Reopen,
 }
 
 /// Where the player's interleaved stereo output goes.
@@ -102,6 +105,7 @@ pub struct CpalSink {
     _stream: cpal::Stream,
     producer: rtrb::Producer<f32>,
     lost: Arc<AtomicBool>,
+    invalidated: Arc<AtomicBool>,
     underruns: Arc<AtomicU64>,
     rate: u32,
 }
@@ -131,10 +135,12 @@ impl CpalSink {
         let cap = (rate as usize * RING_MS / 1000).max(1) * 2;
         let (producer, consumer) = rtrb::RingBuffer::new(cap);
         let lost = Arc::new(AtomicBool::new(false));
+        let invalidated = Arc::new(AtomicBool::new(false));
         let underruns = Arc::new(AtomicU64::new(0));
         let parts = Parts {
             consumer,
             lost: lost.clone(),
+            invalidated: invalidated.clone(),
             underruns: underruns.clone(),
         };
         let stream = match supported.sample_format() {
@@ -154,6 +160,7 @@ impl CpalSink {
                 _stream: stream,
                 producer,
                 lost,
+                invalidated,
                 underruns,
                 rate,
             },
@@ -170,6 +177,7 @@ impl CpalSink {
 struct Parts {
     consumer: rtrb::Consumer<f32>,
     lost: Arc<AtomicBool>,
+    invalidated: Arc<AtomicBool>,
     underruns: Arc<AtomicU64>,
 }
 
@@ -180,6 +188,7 @@ where
     let Parts {
         mut consumer,
         lost,
+        invalidated,
         underruns,
     } = parts;
     let channels = config.channels as usize;
@@ -215,6 +224,11 @@ where
     let err_cb = move |e: cpal::Error| match e.kind() {
         // Overloads are glitches, and a default-device switch is followed automatically.
         ErrorKind::Xrun | ErrorKind::DeviceChanged => log::debug!("audio output: {e}"),
+        // macOS: the device's sample rate changed; the same device opens again at it.
+        ErrorKind::StreamInvalidated => {
+            log::info!("audio output: {e}");
+            invalidated.store(true, Ordering::Relaxed);
+        }
         _ => {
             log::warn!("audio output failed: {e}");
             lost.store(true, Ordering::Relaxed);
@@ -232,6 +246,9 @@ impl Sink for CpalSink {
     fn write(&mut self, stereo: &[f32]) -> SinkWrite {
         if self.lost.load(Ordering::Relaxed) {
             return SinkWrite::DeviceLost;
+        }
+        if self.invalidated.load(Ordering::Relaxed) {
+            return SinkWrite::Reopen;
         }
         let n = stereo.len().min(self.producer.slots()) & !1;
         let (pushed, _) = self.producer.push_partial_slice(&stereo[..n]);

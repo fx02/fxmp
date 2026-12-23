@@ -1706,6 +1706,15 @@ pub async fn set_fill_speakers(app: AppHandle, b: bool) -> CmdResult<()> {
     .await
 }
 
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_restore_rate(app: AppHandle, b: bool) -> CmdResult<()> {
+    run(app, move |_, st| {
+        st.settings.update(|s| s.restore_rate = b, |_| {});
+        Ok(())
+    })
+    .await
+}
+
 /// Bans the playing track for good, takes it out of the playlist and skips to the
 /// next one.
 pub fn ban_current_now(app: &AppHandle, st: &AppState) -> CmdResult<()> {
