@@ -266,6 +266,8 @@ struct AppSettings: Decodable {
     let autostart: Bool
     let resumeAutoplay: Bool
     let closeToTray: Bool
+    /// The mini player (only the now-playing bar) was on.
+    let mini: Bool?
     /// "Restore the headset's sample rate after calls"; on unless saved off.
     let restoreRate: Bool?
 }

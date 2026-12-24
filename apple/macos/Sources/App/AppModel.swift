@@ -46,12 +46,18 @@ enum Topic {
     case unreadable
     /// The library was cleared.
     case cleared
+    /// The slider style changed.
+    case look
 }
 
 final class AppModel {
     let core: FxmpCore
     private let queue = DispatchQueue(label: "hr.pvt.fxmp.native.core", qos: .userInitiated, attributes: .concurrent)
     private let localesFolder: URL
+    /// Where this device's look (`look.json`) is kept: the data folder.
+    private let lookFolder: URL
+    /// Settings → Sliders (this device only).
+    private(set) var sliderStyle: SliderStyle
 
     private(set) var l10n: L10n
     private(set) var nowPlaying: NowPlaying?
@@ -77,9 +83,11 @@ final class AppModel {
     }
     private var observers: [Observer] = []
 
-    init(core: FxmpCore, localesFolder: URL, language: String, volume: Float) {
+    init(core: FxmpCore, localesFolder: URL, lookFolder: URL, language: String, volume: Float) {
         self.core = core
         self.localesFolder = localesFolder
+        self.lookFolder = lookFolder
+        self.sliderStyle = LookStore.sliders(in: lookFolder)
         self.l10n = L10n(lang: L10n.languages.contains(language) ? language : "en", folder: localesFolder)
         self.volume = volume
     }
@@ -275,6 +283,18 @@ final class AppModel {
         return items
     }
 
+    /// The now-playing menu of the player and the mini player: copy the song,
+    /// Never play again (ui/app.js nowPlayingMenu, without the lookups).
+    func fillNowPlayingMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard let np = nowPlaying else { return }
+        for item in trackMenuItems(artist: np.artist, title: np.title, year: np.year, id: nil) {
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(UI.menuItem(t("menu.ban")) { [weak self] in self?.banCurrent() })
+    }
+
     /// The menu of an album (ui/app.js albumMenu).
     func albumMenuItems(artist: String, album: String) -> [NSMenuItem] {
         [
@@ -322,6 +342,24 @@ final class AppModel {
     func setVolume(_ value: Float) {
         volume = value
         run({ try $0.setVolume(volume: value) })
+    }
+
+    /// Settings → Sliders: kept on this device, shown at once by every slider.
+    func setSliderStyle(_ style: SliderStyle) {
+        guard style != sliderStyle else { return }
+        sliderStyle = style
+        do {
+            try LookStore.setSliders(style, in: lookFolder)
+        } catch {
+            // Not kept: the style still shows until the app quits.
+            NSLog("fxmp: slider style not saved: %@", error.localizedDescription)
+        }
+        changed(.look)
+    }
+
+    /// The mini player on or off, saved for the next start.
+    func saveMini(_ on: Bool) {
+        run({ try $0.setMini(on: on) }, failed: { text in NSLog("fxmp: %@", text) })
     }
 
     func setLanguage(_ lang: String) {

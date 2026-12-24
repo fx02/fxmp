@@ -34,6 +34,15 @@ enum AppIdentity {
         return library.appendingPathComponent("LaunchAgents", isDirectory: true)
     }
 
+    /// Whether window sizes and places are remembered (in the app's defaults);
+    /// not by a debug build on a throwaway data folder.
+    static var keepsWindowFrames: Bool {
+        #if DEBUG
+        if let dir = ProcessInfo.processInfo.environment["FXMP_NATIVE_DATA_DIR"], dir.hasPrefix("/") { return false }
+        #endif
+        return true
+    }
+
     static func service() -> String {
         #if DEBUG
         if let service = ProcessInfo.processInfo.environment["FXMP_NATIVE_KEYCHAIN_SERVICE"], !service.isEmpty {
@@ -63,13 +72,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                     sink: sink)
             let settings = (try? JSONSerialization.jsonObject(with: Data(try core.settings().utf8))) as? [String: Any] ?? [:]
             let locales = Bundle.main.resourceURL!.appendingPathComponent("locales")
-            let model = AppModel(core: core, localesFolder: locales,
+            let model = AppModel(core: core, localesFolder: locales, lookFolder: dataDir,
                                  language: settings["language"] as? String ?? "en",
                                  volume: (settings["volume"] as? NSNumber)?.floatValue ?? 1)
             self.model = model
             sink.model = model
             buildMenu(model)
-            let window = MainWindowController(model: model)
+            let window = MainWindowController(model: model, mini: settings["mini"] as? Bool ?? false)
             mainWindow = window
             statusItem = StatusItemController(model: model) { [weak self] in self?.mainWindow?.show() }
             mediaControls = MediaControls(model: model)
@@ -83,9 +92,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 window.show()
             }
             #if DEBUG
-            // For screenshots: FXMP_NATIVE_SHOW=genres|playlist|playlist-all|artists|artists-open|
-            // unreadable|settings|settings-end|editor|local|about.
-            switch ProcessInfo.processInfo.environment["FXMP_NATIVE_SHOW"] {
+            // For screenshots: FXMP_NATIVE_APPEARANCE=light|dark, and FXMP_NATIVE_SHOW=genres|playlist|
+            // playlist-all|artists|artists-open|unreadable|settings|settings-end|editor|local|about|
+            // player|mini|mini-empty.
+            let environment = ProcessInfo.processInfo.environment
+            if #available(macOS 10.14, *), let look = environment["FXMP_NATIVE_APPEARANCE"] {
+                NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+            }
+            switch environment["FXMP_NATIVE_SHOW"] {
+            case "player"?:
+                showPausedTrack(model)
+            case "mini"?:
+                showPausedTrack(model)
+                window.setMini(true)
+            case "mini-empty"?: window.setMini(true)
             case "playlist"?: window.selectTab(.playlist)
             case "artists"?: window.selectTab(.artists)
             case "artists-open"?: window.showArtistsOpened()
@@ -107,6 +127,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
         }
     }
+
+    #if DEBUG
+    /// For screenshots, without a sound: the restored (paused) track shown at
+    /// 40 % and the volume slider at 65 %, as the views would show those events;
+    /// the player itself is not touched (its own position events, which keep
+    /// coming while paused, are overruled every quarter second).
+    private func showPausedTrack(_ model: AppModel) {
+        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+            if let np = model.nowPlaying, let duration = model.position?.durationMs ?? np.durationMs {
+                model.handle(event: "position",
+                             json: "{\"id\":\(np.id),\"position_ms\":\(duration * 2 / 5),\"duration_ms\":\(duration)}")
+            }
+            model.handle(event: "audio-changed", json: "{\"volume\":0.65,\"device\":null}")
+        }
+    }
+    #endif
 
     /// SIGTERM (`kill`, a shutdown script) quits like Cmd+Q, so the playlist and
     /// the settings are saved.

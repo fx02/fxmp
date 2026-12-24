@@ -14,18 +14,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var tabView: NSTabView?
     private let toastLabel = NSTextField(wrappingLabelWithString: "")
     private var toastTimer: Timer?
+    /// The mini player shows instead of this window.
+    private(set) var isMini = false
+    private var miniPlayer: MiniPlayerController?
 
-    init(model: AppModel) {
+    init(model: AppModel, mini: Bool = false) {
         self.model = model
+        isMini = mini
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 680),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "fxmp"
         window.minSize = NSSize(width: 620, height: 560)
-        window.setFrameAutosaveName("fxmp.main")
+        if AppIdentity.keepsWindowFrames { window.setFrameAutosaveName("fxmp.main") }
         super.init(window: window)
         window.delegate = self
-        if !window.setFrameUsingName("fxmp.main") { window.center() }
+        if !(AppIdentity.keepsWindowFrames && window.setFrameUsingName("fxmp.main")) { window.center() }
         build()
         model.observe(self, [.language]) { [weak self] in self?.build() }
         model.observe(self, [.toast]) { [weak self] in self?.showToast() }
@@ -39,7 +43,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private func build() {
         guard let window = window else { return }
         let selected = tabView?.selectedTabViewItem.map { tabView!.indexOfTabViewItem($0) } ?? 0
-        let player = PlayerView(model: model)
+        let player = PlayerView(model: model) { [weak self] in self?.setMini(true) }
         let tabs = NSTabView()
         let pages: [(String, NSView)] = [
             ("tabs.genres", GenresView(model: model)),
@@ -94,13 +98,43 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.setFrame(frame, display: true)
     }
 
+    /// Shows fxmp's window: the mini player while it is on.
     func show() {
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
+        if isMini {
+            miniController().show(near: window)
+        } else {
+            showWindow(nil)
+            window?.makeKeyAndOrderFront(nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    private func miniController() -> MiniPlayerController {
+        if let mini = miniPlayer { return mini }
+        let mini = MiniPlayerController(model: model) { [weak self] in self?.setMini(false) }
+        miniPlayer = mini
+        return mini
+    }
+
+    /// The mini player on or off (saved for the next start): one of the two
+    /// windows shows, where the other was.
+    func setMini(_ on: Bool) {
+        guard on != isMini else { return }
+        isMini = on
+        model.saveMini(on)
+        if on {
+            miniController().show(near: window)
+            window?.orderOut(nil)
+        } else {
+            miniPlayer?.hide()
+            showWindow(nil)
+            window?.makeKeyAndOrderFront(nil)
+        }
+    }
+
     func selectTab(_ tab: Tab, scrolledToEnd: Bool = false) {
+        // A tab needs the full window.
+        if isMini { setMini(false) }
         tabView?.selectTabViewItem(at: tab.rawValue)
         show()
         if scrolledToEnd { (tabView?.selectedTabViewItem?.view as? SettingsView)?.scrollToEnd() }

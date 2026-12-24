@@ -252,6 +252,62 @@ for key in ["tray.copy_current", "menu.copy_song", "menu.copied", "menu.play_nex
     expectTrue(en.t(key) != key && hr.t(key) != key, "text \(key)")
 }
 
+// Slider styles (Settings → Sliders)
+expect(SliderStyle.allCases.map { $0.rawValue }.joined(separator: ","), "classic,thin,thick,split,pill",
+       "the web UI's choices, in its order")
+expect(SliderStyle(stored: "split").rawValue, "split", "a stored style")
+expect(SliderStyle(stored: "fancy").rawValue, "classic", "an unknown style is Classic")
+expect(SliderStyle(stored: nil).rawValue, "classic", "no style is Classic")
+for style in SliderStyle.allCases {
+    expectTrue(en.t(style.labelKey) != style.labelKey && hr.t(style.labelKey) != style.labelKey, "text \(style.labelKey)")
+}
+for key in ["settings.sliders", "player.mini"] {
+    expectTrue(en.t(key) != key && hr.t(key) != key, "text \(key)")
+}
+let lookDir = FileManager.default.temporaryDirectory.appendingPathComponent("fxmp-look-\(getpid())")
+try! FileManager.default.createDirectory(at: lookDir, withIntermediateDirectories: true)
+expect(LookStore.sliders(in: lookDir).rawValue, "classic", "no look file: Classic")
+try! Data(#"{"skin":"night"}"#.utf8).write(to: lookDir.appendingPathComponent("look.json"))
+try! LookStore.setSliders(.thin, in: lookDir)
+expect(LookStore.sliders(in: lookDir).rawValue, "thin", "the style is kept")
+expect(String(decoding: try! Data(contentsOf: lookDir.appendingPathComponent("look.json")), as: UTF8.self),
+       #"{"skin":"night","sliders":"thin"}"#, "other keys of the look stay")
+try! Data("not json".utf8).write(to: lookDir.appendingPathComponent("look.json"))
+expect(LookStore.sliders(in: lookDir).rawValue, "classic", "a broken look file: Classic")
+try? FileManager.default.removeItem(at: lookDir)
+
+let bounds = CGRect(x: 0, y: 0, width: 200, height: 24)
+let thin = SliderMetrics.of(.thin, .seek)
+let half = SliderLayout.of(thin, bounds: bounds, fraction: 0.5, pressed: false)
+expectTrue(half.track == CGRect(x: 0, y: 9, width: 200, height: 6), "thin: a 6 pt track across the slider")
+expectTrue(half.knob == CGRect(x: 91, y: 3, width: 18, height: 18), "thin: the 18 pt knob in the middle")
+expectTrue(half.fillEnd == 100 && half.restStart == 100, "thin: filled up to the knob's centre")
+let start = SliderLayout.of(thin, bounds: bounds, fraction: 0, pressed: false)
+let end = SliderLayout.of(thin, bounds: bounds, fraction: 1, pressed: false)
+expectTrue(start.knob!.minX == 0 && end.knob!.maxX == 200, "the knob stays inside the slider at both ends")
+expectTrue(SliderLayout.of(thin, bounds: bounds, fraction: .nan, pressed: false) == start, "no value is the start")
+expectTrue(SliderLayout.of(thin, bounds: bounds, fraction: 3, pressed: false) == end, "past the end is the end")
+for x: CGFloat in [0, 37, 100, 163, 200] {
+    let f = SliderLayout.fraction(atX: x, thin, minX: 0, width: 200)
+    let knob = SliderLayout.of(thin, bounds: bounds, fraction: f, pressed: false).knob!
+    expectTrue(abs(knob.midX - min(191, max(9, x))) < 0.001, "thin: the knob follows the pointer at \(x)")
+}
+let thick = SliderMetrics.of(.thick, .volume)
+expectTrue(SliderLayout.of(thick, bounds: bounds, fraction: 0.3, pressed: false).knob == nil, "thick: no knob at rest")
+expectTrue(SliderLayout.of(thick, bounds: bounds, fraction: 0.3, pressed: true).knob != nil, "thick: the knob while dragged")
+expectTrue(SliderLayout.of(thick, bounds: bounds, fraction: 0, pressed: false).fillEnd == 0, "thick: nothing filled at 0")
+expectTrue(SliderMetrics.of(.pill, .seek) == thick, "pill: the position is the thick bar")
+let split = SliderLayout.of(SliderMetrics.of(.split, .seek), bounds: bounds, fraction: 0.5, pressed: false)
+expectTrue(split.fillEnd == 95 && split.restStart == 105, "split: a 10 pt gap around the knob")
+expectTrue(split.knob!.width == 4 && split.knob!.height == 22, "split: an upright bar")
+expectTrue(SliderLayout.of(SliderMetrics.of(.split, .seek), bounds: bounds, fraction: 0.5, pressed: true).knob!.width == 2,
+           "split: the bar narrows while dragged")
+let pill = SliderMetrics.of(.pill, .volume)
+let pillHalf = SliderLayout.of(pill, bounds: CGRect(x: 10, y: 0, width: 100, height: 30), fraction: 0.25, pressed: true)
+expectTrue(pillHalf.knob == nil && pillHalf.fillEnd == 35 && pillHalf.track.height == 28, "pill: one big bar, no knob")
+expectTrue(SliderLayout.fraction(atX: 60, pill, minX: 10, width: 100) == 0.5, "pill: the pointer is the value")
+expectTrue(SliderMetrics.of(.classic, .seek).height < pill.height, "pill: the volume is the tallest")
+
 if failures > 0 {
     print("\(failures) FAILED")
     exit(1)

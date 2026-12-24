@@ -31,6 +31,17 @@ enum UI {
         return button
     }
 
+    /// A small button with a template image (the system's own pictures, macOS 10.13).
+    static func iconButton(_ imageName: NSImage.Name, _ target: AnyObject?, _ action: Selector, tip: String) -> NSButton {
+        let image = NSImage(named: imageName) ?? NSImage()
+        let button = NSButton(image: image, target: target, action: action)
+        button.bezelStyle = .rounded
+        button.imagePosition = .imageOnly
+        button.toolTip = tip
+        button.setAccessibilityLabel(tip)
+        return button
+    }
+
     static func checkbox(_ title: String, _ target: AnyObject?, _ action: Selector?) -> NSButton {
         NSButton(checkboxWithTitle: title, target: target, action: action)
     }

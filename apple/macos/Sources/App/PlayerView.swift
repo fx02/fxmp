@@ -10,28 +10,23 @@ final class PlayerView: NSView, NSMenuDelegate {
     private let albumLabel = UI.label("", color: .secondaryLabelColor)
     private let genreLabel = UI.label("", color: .secondaryLabelColor)
     private var playButton: NSButton!
-    private let positionSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
-    private let timeLabel = UI.label("0:00")
-    private let volumeSlider = NSSlider(value: 1, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let sliders: NowPlayingSliders
+    /// Shrinks the window to the mini player.
+    private let onMini: () -> Void
     private let statusDot = UI.label("●")
     private let statusLabel = UI.wrapping()
     private var retryButton: NSButton!
-    /// While the user drags the position slider (or just let go), events do not move it.
-    private var seekingUntil = Date.distantPast
-    private var volumeTouchedAt = Date.distantPast
 
-    init(model: AppModel) {
+    init(model: AppModel, onMini: @escaping () -> Void) {
         self.model = model
+        self.onMini = onMini
+        sliders = NowPlayingSliders(model: model)
         super.init(frame: .zero)
         build()
         model.observe(self, [.nowPlaying]) { [weak self] in self?.showTrack() }
-        model.observe(self, [.position]) { [weak self] in self?.showPosition() }
         model.observe(self, [.status, .libraries]) { [weak self] in self?.showStatus() }
-        model.observe(self, [.volume]) { [weak self] in self?.showVolume() }
         showTrack()
-        showPosition()
         showStatus()
-        volumeSlider.floatValue = model.volume
     }
 
     required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -47,18 +42,9 @@ final class PlayerView: NSView, NSMenuDelegate {
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         }
 
-        positionSlider.target = self
-        positionSlider.action = #selector(positionMoved)
-        positionSlider.isContinuous = true
-        positionSlider.toolTip = t("player.seek")
-        timeLabel.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        volumeSlider.target = self
-        volumeSlider.action = #selector(volumeMoved)
-        volumeSlider.isContinuous = true
-        volumeSlider.toolTip = t("player.volume")
-        volumeSlider.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        let mini = UI.iconButton(NSImage.exitFullScreenTemplateName, self, #selector(shrink), tip: t("player.mini"))
+        sliders.time.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        sliders.volume.widthAnchor.constraint(equalToConstant: 140).isActive = true
         let volumeLabel = UI.label(t("player.volume"), color: .secondaryLabelColor)
 
         retryButton = UI.button(t("conn.retry"), self, #selector(retry))
@@ -67,8 +53,8 @@ final class PlayerView: NSView, NSMenuDelegate {
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let controls = UI.row([previous, playButton, next, ban, spacer, volumeLabel, volumeSlider])
-        let positionRow = UI.row([positionSlider, timeLabel])
+        let controls = UI.row([previous, playButton, next, ban, mini, spacer, volumeLabel, sliders.volume])
+        let positionRow = UI.row([sliders.position, sliders.time], spacing: 10)
         let statusRow = UI.row([statusDot, statusLabel, retryButton])
         statusRow.alignment = .firstBaseline
         let column = UI.column([titleLabel, artistLabel, albumLabel, genreLabel, controls, positionRow, statusRow])
@@ -83,16 +69,9 @@ final class PlayerView: NSView, NSMenuDelegate {
         self.menu = menu
     }
 
-    /// Right-click on the player: copy the song, Never play again (ui/app.js
-    /// nowPlayingMenu, without the lookups).
+    /// Right-click on the player: copy the song, Never play again.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        guard let np = model.nowPlaying else { return }
-        for item in model.trackMenuItems(artist: np.artist, title: np.title, year: np.year, id: nil) {
-            menu.addItem(item)
-        }
-        menu.addItem(.separator())
-        menu.addItem(UI.menuItem(model.t("menu.ban")) { [weak self] in self?.model.banCurrent() })
+        model.fillNowPlayingMenu(menu)
     }
 
     // MARK: actions
@@ -102,30 +81,9 @@ final class PlayerView: NSView, NSMenuDelegate {
     @objc private func togglePause() { model.togglePause() }
     @objc private func ban() { model.banCurrent() }
     @objc private func retry() { model.retry() }
-
-    @objc private func positionMoved() {
-        let duration = currentDuration() ?? 0
-        let target = UInt64(positionSlider.doubleValue * Double(duration))
-        let type = NSApp.currentEvent?.type
-        if type == .leftMouseUp || type == nil || type == .keyDown {
-            seekingUntil = Date().addingTimeInterval(1)
-            if duration > 0 { model.seek(target) }
-        } else {
-            seekingUntil = Date().addingTimeInterval(5)
-        }
-        timeLabel.stringValue = Texts.positionText(target, duration)
-    }
-
-    @objc private func volumeMoved() {
-        volumeTouchedAt = Date()
-        model.setVolume(volumeSlider.floatValue)
-    }
+    @objc private func shrink() { onMini() }
 
     // MARK: showing
-
-    private func currentDuration() -> UInt64? {
-        model.position?.durationMs ?? model.nowPlaying?.durationMs
-    }
 
     private func showTrack() {
         func t(_ key: String, _ params: [String: Any] = [:]) -> String { model.t(key, params) }
@@ -136,7 +94,6 @@ final class PlayerView: NSView, NSMenuDelegate {
                 label.isHidden = true
             }
             playButton.title = "▶"
-            positionSlider.isEnabled = false
             return
         }
         titleLabel.stringValue = np.title.isEmpty ? "—" : np.title
@@ -148,23 +105,6 @@ final class PlayerView: NSView, NSMenuDelegate {
         for label in [artistLabel, albumLabel, genreLabel] { label.isHidden = label.stringValue.isEmpty }
         playButton.title = np.paused ? "▶" : "⏸"
         playButton.toolTip = np.paused ? t("player.resume") : t("player.pause")
-        positionSlider.isEnabled = (np.durationMs ?? 0) > 0
-        showPosition()
-    }
-
-    private func showPosition() {
-        guard Date() >= seekingUntil else { return }
-        let positionMs = model.position?.positionMs ?? 0
-        let duration = currentDuration()
-        if let duration = duration, duration > 0 {
-            positionSlider.isEnabled = true
-            positionSlider.doubleValue = min(1, Double(positionMs) / Double(duration))
-            positionSlider.toolTip = model.t("player.seek")
-        } else {
-            positionSlider.doubleValue = 0
-            positionSlider.toolTip = model.t("player.no_length")
-        }
-        timeLabel.stringValue = model.nowPlaying == nil ? "" : Texts.positionText(positionMs, duration)
     }
 
     private func showStatus() {
@@ -185,11 +125,5 @@ final class PlayerView: NSView, NSMenuDelegate {
             return "\(Texts.libraryName(naming, model.l10n)): \(Texts.connProblem(lib, model.l10n, known: model.libraries))"
         }.joined(separator: "\n")
         retryButton.isHidden = !problem
-    }
-
-    private func showVolume() {
-        // Not while the user is still moving it (ui/lib.mjs sliderFollows).
-        guard Date().timeIntervalSince(volumeTouchedAt) >= 0.5 else { return }
-        volumeSlider.floatValue = model.volume
     }
 }

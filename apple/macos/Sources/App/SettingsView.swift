@@ -34,6 +34,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var notifyBox: NSButton!
     private var autostartBox: NSButton!
     private var closeToTrayBox: NSButton!
+    private let sliderStylePopup = NSPopUpButton()
 
     private var bannedTable: NSTableView!
     private var restoreButton: NSButton!
@@ -105,6 +106,14 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         notifyBox = UI.checkbox(t("settings.notify"), self, #selector(notifyChanged))
         autostartBox = UI.checkbox(t("settings.autostart"), self, #selector(autostartChanged))
         closeToTrayBox = UI.checkbox(t("settings.close_to_tray"), self, #selector(closeToTrayChanged))
+        for style in SliderStyle.allCases {
+            sliderStylePopup.addItem(withTitle: t(style.labelKey))
+            sliderStylePopup.lastItem?.representedObject = style.rawValue
+            if style == model.sliderStyle { sliderStylePopup.select(sliderStylePopup.lastItem) }
+        }
+        sliderStylePopup.target = self
+        sliderStylePopup.action = #selector(sliderStyleChosen)
+        let sliderRow = UI.row([UI.label(t("settings.sliders")), sliderStylePopup])
 
         // Banned tracks
         let (bannedScroll, bannedTable) = UI.table(columns: [("track", 400)], flexible: "track")
@@ -135,13 +144,13 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let views: [NSView] = [
             heading("libraries.title"), note, scroll, addRow, buttons, testLabel,
             heading("settings.playback"), deviceRow, crossfadeRow, normalizeBox, speakersBox, restoreRateBox, resumeBox,
-            heading("settings.general"), notifyBox, autostartBox, closeToTrayBox,
+            heading("settings.general"), notifyBox, autostartBox, closeToTrayBox, sliderRow,
             heading("settings.banned"), bannedScroll, bannedEmpty, restoreButton,
             heading("settings.language"), languagePopup,
             dangerTitle, dangerRow,
         ]
         let column = UI.column(views)
-        for after in [testLabel, resumeBox, closeToTrayBox, restoreButton, languagePopup] as [NSView] {
+        for after in [testLabel, resumeBox, sliderRow, restoreButton, languagePopup] as [NSView] {
             column.setCustomSpacing(22, after: after)
         }
         for view in [note, scroll, testLabel, bannedScroll, bannedEmpty] as [NSView] {
@@ -430,6 +439,12 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             UI.showError(text)
             self.model.reloadLibraries()
         })
+    }
+
+    /// Settings → Sliders: this device only, every slider follows at once.
+    @objc private func sliderStyleChosen() {
+        guard let raw = sliderStylePopup.selectedItem?.representedObject as? String else { return }
+        model.setSliderStyle(SliderStyle(stored: raw))
     }
 
     @objc private func languageChosen() {
