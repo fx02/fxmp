@@ -2,8 +2,9 @@
 
 Status: steps 1 and 2 done (the logic is in `crates/app`, callable from Swift
 through `crates/apple`); step 3, the macOS app, is in `apple/macos` (player,
-genres, playlist with moves and export, SMB and local-folder libraries,
-playback and general settings, banned tracks, start at login, menu bar, media
+genres with merges, playlist with filters, moves and export, artists,
+unreadable files, SMB and local-folder libraries, playback and general
+settings, banned tracks, reset and clear, start at login, menu bar, media
 keys); the iOS app is not started (decided 2026-12-22).
 
 ## Goal
@@ -106,7 +107,13 @@ try core.shutdown()                   // on quit: saves playlist and settings
   `playlistJump`, `playlistNew`, `playlistExportHint`, `playlistExport`,
   `devices`, `setDevice`, `setCrossfade`, `setNormalize`, `setFillSpeakers`,
   `setResumeAutoplay`, `setCloseToTray`, `setNotify`, `setAutostart`,
-  `shutdown`. Ids are `Int64`, indexes and milliseconds `UInt64`.
+  `playlistFacets`, `playlistPlayFiltered`, `playlistAdd`,
+  `playlistAddAlbum`, `playAlbum`, `artists`, `albums`, `albumTracks`,
+  `knownGenres`, `mergeGenre`, `unreadable`, `unreadableCount`,
+  `retryUnreadable`, `resetSettings`, `clearLibrary`, `setRestoreRate`,
+  `currentSongText`, `shutdown`. Ids are `Int64`, indexes and milliseconds
+  `UInt64`; where hand-added tracks go is the enum `AddPosition` (`.next`:
+  "Play next", `.end`: "Add to end").
 - `initLogging(logDir:)` (a free function, before `FxmpCore`): the core's log
   goes to stderr and to `fxmp.log` in that folder (`info`, the `smb` crate from
   `warn`, UTC times; rotated at 2 MB into `fxmp.old.log`).
@@ -157,10 +164,13 @@ those Rust targets are installed.
 
 `apple/CoreSmokeTest/run.sh` builds a command-line test against the
 XCFramework for arm64 (macOS 11) and x86_64 (macOS 10.13, run under Rosetta)
-and runs both: a fresh temporary data folder, the keychain service
-`fxmp-native-test` (nothing is written to it), reads of settings, libraries,
-genres, connection, scan and playlist, a refused bad JSON and a refused `fxmp`
-service. It exits 1 on any failure.
+and runs both: a fresh temporary data folder (removed at the end), the
+keychain service `fxmp-native-test` (nothing is written to it), reads of
+settings, libraries, genres, connection, scan, playlist, artists, unreadable
+files and the playlist's facets, a refused bad JSON and a refused `fxmp`
+service, a refused and an accepted genre merge, adding unknown tracks (none
+added), Play filtered with nothing left (refused), the sample-rate setting,
+reset settings and clear library. It exits 1 on any failure.
 
 ## The macOS app (step 3)
 
@@ -194,8 +204,8 @@ the build is the script, and the sources are plain files. Note that
   against the real locale files (plain `swiftc`, no XCTest).
 - `Sources/App`: `AppModel` (calls the core on a background queue, receives its
   events on the main thread, views observe topics), the window (the player on
-  top; Genres, Playlist and Settings in tabs), the library form, the menu bar
-  item and the media controls.
+  top; Genres, Playlist, Artists, Unreadable and Settings in tabs), the library
+  form, the menu bar item and the media controls.
 
 What it does: now playing (title, artist, album and year, genre), play/pause,
 previous, next, ban (with a question), position slider with times (from the
@@ -205,22 +215,42 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 
 - Genres: filter, several selected, Play selected, Add to playlist (mixes the
   selected genres into the playing playlist without stopping it), double-click
-  plays one; refresh / cancel the scan, with its progress and result.
+  plays one; a genre's context menu adds it to the playlist or merges it into
+  a known genre ("Merge into…": a search field over the genres with tracks,
+  every known genre while searching; not for Unknown); refresh / cancel the
+  scan, with its progress and result.
 - Playlist: every entry (loaded 200 at a time as it scrolls into view), the
-  current one in bold, played ones grey, a text filter, Randomize, Remove,
+  current one in bold, played ones grey, filters by text, genre (several),
+  year range and unknown year, Play filtered (what the filters leave becomes
+  the playlist, then the filters clear), New empty playlist (with the web UI's
+  question), Randomize, Remove,
   Move up / Move down (▲ ▼), dragging an entry to another place (without a
   filter: then rows are the playlist's positions), a double-click plays an
   entry, Show current, and Export… (the web UI's question about the music
   folder, "Export only filtered" when a filter is set, then a save panel at the
-  mounted music folder with `<playlist> <date>.m3u8`).
+  mounted music folder with `<playlist> <date>.m3u8`). A row's context menu
+  copies "Artist – Title", adds it again (Play next, Add to end) or removes it.
+- Artists: a search field (at most 300 artists listed, as in the web UI) over a
+  tree of artists, their albums and the albums' tracks, each level read when it
+  is opened and read again when the library changes (open rows stay open).
+  A double-click plays an album; the context menu, or "Add to playlist…" for
+  the selection, plays an album or adds an album, a track or several tracks
+  (Play next, Add to end), and copies a track's "Artist – Title".
+- Unreadable (the tab shows the count): each file's path, why, how often and
+  when it failed, and whether it is skipped until the next refresh; Copy all,
+  Retry all, Copy path and Retry for the selection; the context menu also
+  copies "Artist – Title" and adds the track to the playlist.
 - Settings (one scrolling page): the libraries (on/off, add an SMB server or a
   local folder, edit, remove, test the connection or check the folder,
   refresh; an SMB library without a server reads "No server set up"); Playback
   (output device, with a saved one that is not connected still listed;
   crossfade and its length 1–10 s; normalize; stereo on all speakers; resume
-  on start); General (notify when the track changes, start at login, closing
-  the window keeps fxmp in the menu bar — off: closing quits); the banned
-  tracks with Restore (several at once); the language.
+  on start; restore the headset's sample rate after calls); General (notify
+  when the track changes, start at login, closing the window keeps fxmp in the
+  menu bar — off: closing quits); the banned tracks with Restore (several at
+  once); the language; the danger zone: Reset settings to defaults (with "Also
+  forget servers and passwords" and what each choice keeps) and Clear library
+  (then the Genres tab shows).
 - The library form has the main and an optional backup server, each with its
   own test, or for a local folder the path, Choose folder… (`NSOpenPanel`) and
   Check folder; the first library's servers are saved with `saveSettings`, the
@@ -241,25 +271,32 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   `ui/locales`, which the web UI does not use). About shows the version, the
   build (commit and date, written into `Info.plist` by the build script) and a
   link to the project page.
-- The menu bar item shows the track and has play/pause, next, previous, show
-  window and quit; media keys, Control Center and the Touch Bar work through
+- Copy current song ("Artist – Title (Year)" on the clipboard): in the Player
+  menu, the menu bar item and the player's context menu (which also bans the
+  track).
+- The menu bar item shows the track and has play/pause, next, previous, copy
+  current song, show window and quit; media keys, Control Center and the Touch Bar work through
   `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter`. The log is
   `~/Library/Application Support/hr.pvt.fxmp.native/logs/fxmp.log`. SIGTERM
   quits like Cmd+Q (playlist and settings saved).
 
-Not done yet: the Artists and Unreadable views (and with them adding single
-tracks or albums, "Play next" / "Add to end", and lookups), genre merges, the
-playlist's genre and year filters, Play filtered and New empty playlist (its
-text points to Artists), the microphone settings, reset settings and clear
-library, the mini player, copying the current song, the lookup service. Not
-yet tried on a real macOS 10.13 Mac.
+Not done yet: the microphone settings (lower or pause the music while the
+microphone is in use, and the question bar of "Ask"), the mini player, the
+lookup service (its setting, "Look up on" and "Look up artist" in the track
+menus, Look up current song), the genre list's sections (known, unsupported,
+Unknown) and Play all, the slider style setting. Checked only by
+screenshots and through the core's API so far, not by clicking: the context
+menus, the genre filter's pull-down, the merge dialog and the reset and clear
+questions. Not yet tried on a real macOS 10.13 Mac.
 
 **Data during development.** The app always uses
 `~/Library/Application Support/hr.pvt.fxmp.native` and the keychain service
 `fxmp-native`. A DEBUG build (`--debug`) also reads `FXMP_NATIVE_DATA_DIR` (an
 absolute folder) and `FXMP_NATIVE_KEYCHAIN_SERVICE`, so it can run on a
-throwaway folder, and `FXMP_NATIVE_SHOW` (`playlist`, `settings`,
-`settings-end`, `editor`, `local`, `about`) to open a view for a screenshot.
+throwaway folder, and `FXMP_NATIVE_SHOW` (`playlist`, `playlist-all` — plays
+every genre at the saved volume first, `artists`, `artists-open` — the first
+artist and album opened, `unreadable`, `settings`, `settings-end`, `editor`,
+`local`, `about`) to open a view for a screenshot.
 With `FXMP_NATIVE_DATA_DIR` set, start at login writes its LaunchAgent into
 `<that folder>/LaunchAgents`, never into `~/Library/LaunchAgents`:
 
