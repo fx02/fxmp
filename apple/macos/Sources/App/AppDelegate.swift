@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var termSource: DispatchSourceSignal?
     private var instanceLock: InstanceLock?
     private var keyMonitor: Any?
+    private var wakeObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quitOnTerminateSignal()
@@ -88,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mediaControls = MediaControls(model: model)
             model.observe(self, [.language]) { [weak self] in self?.buildMenu(model) }
             model.loadInitial()
+            checkConnectionAfterSleep(model)
             refreshLoginItem(enabled: settings["autostart"] as? Bool ?? false)
             // A start at login stays in the menu bar once something is set up.
             let configured = !(settings["libraries"] as? [Any] ?? []).isEmpty ||
@@ -150,6 +152,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             UI.showError(AppModel.message(error))
             NSApp.terminate(nil)
+        }
+    }
+
+    /// After the Mac slept the connection to the server is usually dead: it is
+    /// checked once the network had a moment to come back.
+    private func checkConnectionAfterSleep(_ model: AppModel) {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak model] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { model?.systemWoke() }
         }
     }
 

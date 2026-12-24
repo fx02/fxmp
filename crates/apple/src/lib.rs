@@ -429,6 +429,14 @@ impl FxmpCore {
         guard(|| self.app.retry_connection().map_err(failed))
     }
 
+    /// The Mac woke from sleep: checks the connections again.
+    pub fn system_woke(&self) -> Res<()> {
+        guard(|| {
+            self.app.system_woke();
+            Ok(())
+        })
+    }
+
     /// The connection status (JSON `StatusPayload`, or `null`).
     pub fn connection_status(&self) -> Res<String> {
         guard(|| to_json(&self.app.connection_status().map_err(failed)?))

@@ -97,6 +97,12 @@ impl App {
         api::retry_connection(&self.state)
     }
 
+    /// The computer woke from sleep: the connections are checked again (while
+    /// they work nothing else checks them until a track fails).
+    pub fn system_woke(&self) {
+        self.state.wake_monitor();
+    }
+
     pub fn connection_status(&self) -> CmdResult<Option<StatusPayload>> {
         api::get_connection_status(&self.state)
     }

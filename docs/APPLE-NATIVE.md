@@ -106,7 +106,7 @@ try core.shutdown()                   // on quit: saves playlist and settings
 
 - `FxmpCore(config:sink:)` starts the app; then `settings`, `saveSettings`,
   `libraries`, `saveLibrary`, `setLibraryEnabled`, `removeLibrary`,
-  `testConnection`, `retryConnection`, `connectionStatus`, `genres`,
+  `testConnection`, `retryConnection`, `systemWoke`, `connectionStatus`, `genres`,
   `playGenres`, `togglePause`, `next`, `previous`, `seek`, `setVolume`,
   `nowPlaying`, `position`, `playlist`, `playlistRandomize`, `playlistRemove`,
   `startScan`, `cancelScan`, `scanStatus`, `banCurrent`, `banned`, `unban`,
@@ -309,6 +309,9 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   Check folder; the first library's servers are saved with `saveSettings`, the
   others with `saveLibrary`; passwords go to the keychain service
   `fxmp` through the core. A new library that is on is scanned at once.
+- After sleep: five seconds after the Mac woke (`NSWorkspace.didWakeNotification`)
+  the connections are checked again, so the status line is right and a dead
+  connection is replaced before the next track needs it.
 - Notifications: a new track shows `Artist – Title` and the year when the
   setting is on (`NSUserNotification`, the API macOS 10.13 has).
 - Start at login: the LaunchAgent `~/Library/LaunchAgents/fxmp.plist` that runs

@@ -237,6 +237,8 @@ final class AppModel {
     func previous() { run({ try $0.previous() }) }
     func seek(_ ms: UInt64) { run({ try $0.seek(ms: ms) }) }
     func retry() { run({ try $0.retryConnection() }) }
+    /// The Mac woke from sleep: the connections are checked again.
+    func systemWoke() { run({ try $0.systemWoke() }) }
     func startScan() { run({ try $0.startScan() }) }
     func cancelScan() { run({ try $0.cancelScan() }) }
 
