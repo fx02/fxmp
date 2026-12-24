@@ -31,6 +31,17 @@ enum UI {
         return button
     }
 
+    /// A play/pause, previous or next button: a symbol `drop` points lower in the
+    /// system's rounded bezel, where symbols otherwise sit above its middle.
+    static func glyphButton(_ title: String, _ target: AnyObject?, _ action: Selector, tip: String,
+                            drop: CGFloat) -> NSButton {
+        let button = GlyphButton(title: title, target: target, action: action)
+        button.bezelStyle = .rounded
+        button.toolTip = tip
+        button.bezelDrop = drop
+        return button
+    }
+
     /// A small button with a template image (the system's own pictures, macOS 10.13).
     static func iconButton(_ imageName: NSImage.Name, _ target: AnyObject?, _ action: Selector, tip: String) -> NSButton {
         let image = NSImage(named: imageName) ?? NSImage()
@@ -196,4 +207,54 @@ final class MenuAction: NSObject {
     }
 
     @objc func run() { action() }
+}
+
+/// A button whose title (a symbol: ⏮ ▶ ⏸ ⏭) is lowered by `bezelDrop` while it
+/// has the system's bezel: the bezel centres the text's line, which puts a
+/// symbol without descender above the button's middle. Without the bezel (a
+/// player look) the symbol is centred already.
+final class GlyphButton: NSButton {
+    var bezelDrop: CGFloat = 0 { didSet { reapply() } }
+
+    override var title: String {
+        get { super.title }
+        set { super.title = newValue; reapply() }
+    }
+
+    override var font: NSFont? {
+        get { super.font }
+        set { super.font = newValue; reapply() }
+    }
+
+    override var isBordered: Bool {
+        get { super.isBordered }
+        set { super.isBordered = newValue; reapply() }
+    }
+
+    override var attributedTitle: NSAttributedString {
+        get { super.attributedTitle }
+        set { super.attributedTitle = adjusted(newValue) }
+    }
+
+    private func reapply() {
+        super.attributedTitle = adjusted(super.attributedTitle)
+    }
+
+    private func adjusted(_ title: NSAttributedString) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: title)
+        let all = NSRange(location: 0, length: result.length)
+        result.addAttribute(.baselineOffset, value: isBordered ? -bezelDrop : 0, range: all)
+        // One line, centred: the same layout (and so the same place) for every symbol.
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        result.addAttribute(.paragraphStyle, value: paragraph, range: all)
+        // Once a title has attributes, a new font reaches it only this way.
+        if let font = super.font {
+            result.addAttribute(.font, value: font, range: all)
+            // Font fallback (the symbols come from another font) follows this one.
+            result.removeAttribute(NSAttributedString.Key("NSOriginalFont"), range: all)
+        }
+        return result
+    }
 }

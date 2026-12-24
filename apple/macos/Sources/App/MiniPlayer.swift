@@ -95,9 +95,9 @@ final class MiniPlayerView: NSView, NSMenuDelegate {
 
     private func build() {
         func t(_ key: String) -> String { model.t(key) }
-        let previous = UI.button("⏮", self, #selector(previousTrack), tip: t("player.previous"))
-        playButton = UI.button("▶", self, #selector(togglePause), tip: t("player.pause_resume"))
-        let next = UI.button("⏭", self, #selector(nextTrack), tip: t("player.next"))
+        let previous = UI.glyphButton("⏮", self, #selector(previousTrack), tip: t("player.previous"), drop: 0)
+        playButton = UI.glyphButton("▶", self, #selector(togglePause), tip: t("player.pause_resume"), drop: 0)
+        let next = UI.glyphButton("⏭", self, #selector(nextTrack), tip: t("player.next"), drop: 0)
         banButton = UI.iconButton(NSImage.stopProgressFreestandingTemplateName, self, #selector(ban), tip: t("player.ban"))
         let expand = UI.iconButton(NSImage.enterFullScreenTemplateName, self, #selector(expandWindow), tip: t("player.mini"))
         for button in [previous, playButton!, next, banButton!, expand] {

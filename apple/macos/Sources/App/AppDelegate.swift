@@ -94,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             #if DEBUG
             // For screenshots: FXMP_NATIVE_APPEARANCE=light|dark, and FXMP_NATIVE_SHOW=genres|playlist|
             // playlist-all|artists|artists-open|unreadable|settings|settings-end|editor|local|about|
-            // player|mini|mini-empty|mic|mini-mic|track-menu|lookup-menu|settings-mic.
+            // player|mini|mini-empty|playing|mini-playing|paused|mini-paused|mic|mini-mic|track-menu|lookup-menu|settings-mic.
             let environment = ProcessInfo.processInfo.environment
             if #available(macOS 10.14, *), let look = environment["FXMP_NATIVE_APPEARANCE"] {
                 NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
@@ -106,6 +106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 showPausedTrack(model)
                 window.setMini(true)
             case "mini-empty"?: window.setMini(true)
+            case "playing"?, "mini-playing"?, "paused"?, "mini-paused"?:
+                // A made-up track, playing (the pause glyph) or paused (the play glyph).
+                let show = environment["FXMP_NATIVE_SHOW"] ?? ""
+                showMadeUpTrack(model, paused: show.hasSuffix("paused"))
+                if show.hasPrefix("mini") { window.setMini(true) }
             case "mic"?:
                 showPausedTrack(model)
                 model.handle(event: "mic-ask", json: "true")
@@ -145,6 +150,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 40 % and the volume slider at 65 %, as the views would show those events;
     /// the player itself is not touched (its own position events, which keep
     /// coming while paused, are overruled every quarter second).
+    private func showMadeUpTrack(_ model: AppModel, paused: Bool) {
+        func track(_ paused: Bool) -> String {
+            "{\"id\":1,\"artist\":\"Artist\",\"title\":\"Title\",\"album\":\"Album\",\"year\":2001," +
+                "\"genre_display\":\"Rock\",\"paused\":\(paused),\"duration_ms\":200000}"
+        }
+        var ticks = 0
+        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+            // Toggles a few times first, as clicking play/pause does.
+            ticks += 1
+            model.handle(event: "now-playing", json: track(ticks < 6 ? ticks % 2 == 0 : paused))
+            model.handle(event: "position", json: "{\"id\":1,\"position_ms\":80000,\"duration_ms\":200000}")
+            model.handle(event: "audio-changed", json: "{\"volume\":0.65,\"device\":null}")
+        }
+    }
+
     private func showPausedTrack(_ model: AppModel) {
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
             if let np = model.nowPlaying, let duration = model.position?.durationMs ?? np.durationMs {

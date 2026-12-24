@@ -6,6 +6,8 @@
 import AppKit
 
 final class PlayerView: NSView, NSMenuDelegate {
+    /// How far ⏮ ▶ ⏸ ⏭ (16 pt) are lowered to sit in the middle of the rounded bezel.
+    static let glyphDrop: CGFloat = 1
     private let model: AppModel
     private let titleLabel = UI.label("", size: 18, bold: true)
     private let artistLabel = UI.label("", size: 14)
@@ -43,9 +45,9 @@ final class PlayerView: NSView, NSMenuDelegate {
 
     private func build() {
         func t(_ key: String, _ params: [String: Any] = [:]) -> String { model.t(key, params) }
-        let previous = UI.button("⏮", self, #selector(previousTrack), tip: t("player.previous"))
-        playButton = UI.button("▶", self, #selector(togglePause), tip: t("player.pause_resume"))
-        let next = UI.button("⏭", self, #selector(nextTrack), tip: t("player.next"))
+        let previous = UI.glyphButton("⏮", self, #selector(previousTrack), tip: t("player.previous"), drop: PlayerView.glyphDrop)
+        playButton = UI.glyphButton("▶", self, #selector(togglePause), tip: t("player.pause_resume"), drop: PlayerView.glyphDrop)
+        let next = UI.glyphButton("⏭", self, #selector(nextTrack), tip: t("player.next"), drop: PlayerView.glyphDrop)
         let ban = UI.button(t("player.ban_label"), self, #selector(ban), tip: t("player.ban"))
         for button in [previous, playButton!, next] {
             button.font = NSFont.systemFont(ofSize: 16)
