@@ -19,8 +19,8 @@ use crate::lookup;
 use crate::state::{self, lock, AppState, NowPlaying};
 use crate::tray_click::{self, ClickAction, ClickClassifier};
 use fxmp_app::api::{
-    ban_current_now, next_now, play_genres_now, play_pause_now, previous_now, set_device_now,
-    set_volume_now,
+    ban_current_now, next_now, play_genres_now, play_pause_now, playlist_asks_replace,
+    previous_now, set_device_now, set_volume_now,
 };
 
 /// The tray icon. On macOS a template glyph the system recolours for light and
@@ -489,10 +489,29 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                     GenrePick::All => Vec::new(),
                     GenrePick::One(key) => vec![key],
                 };
-                spawn_action(app, "play genre", move |_, st| play_genres_now(st, keys));
+                spawn_action(app, "play genre", move |app, st| {
+                    if playlist_asks_replace(st) && !confirm_replace(app) {
+                        return Ok(());
+                    }
+                    play_genres_now(st, keys)
+                });
             }
         }
     }
+}
+
+/// Asks before a playlist with tracks added by hand is replaced (not on the main
+/// thread: it waits for the answer).
+fn confirm_replace(app: &AppHandle) -> bool {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    app.dialog()
+        .message(i18n::t("playlist.replace_text"))
+        .title(i18n::t("playlist.replace_title"))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            i18n::t("playlist.replace_button"),
+            i18n::t("common.cancel"),
+        ))
+        .blocking_show()
 }
 
 /// "Copy current song": "Artist – Title (Year)" on the clipboard.

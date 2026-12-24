@@ -396,7 +396,7 @@ impl<R: Rng> Queue<R> {
         Some(e)
     }
 
-    /// "RND": puts the tracks still to come (after the playing one) in a new
+    /// "Shuffle": puts the tracks still to come (after the playing one) in a new
     /// random order; what played and the playing track stay where they are.
     pub fn shuffle_upcoming(&mut self) {
         let start = self.cursor.map_or(0, |c| c + 1);

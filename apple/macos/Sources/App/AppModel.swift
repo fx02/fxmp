@@ -265,10 +265,27 @@ final class AppModel {
         run({ try $0.banCurrent() }, done: { self.bannedChanged() })
     }
 
+    /// Runs `play`, which replaces the playlist; asks first when tracks added by
+    /// hand would go.
+    func replacingPlaylist(_ play: @escaping () -> Void) {
+        run({ try $0.playlistAsksReplace() }, done: { asks in
+            if asks {
+                // From the menu bar another app may be in front.
+                NSApp.activate(ignoringOtherApps: true)
+                guard UI.confirm(self.t("playlist.replace_title"), self.t("playlist.replace_text"),
+                                 ok: self.t("playlist.replace_button"), cancel: self.t("common.cancel"),
+                                 window: nil) else { return }
+            }
+            play()
+        })
+    }
+
     /// Plays the genres `keys` (every genre when empty); the saved last
     /// selection follows.
     func playGenres(_ keys: [String]) {
-        run({ try $0.playGenres(keys: keys) }, done: { self.reloadSettings() })
+        replacingPlaylist {
+            self.run({ try $0.playGenres(keys: keys) }, done: { self.reloadSettings() })
+        }
     }
 
     // MARK: tracks by hand
@@ -304,8 +321,11 @@ final class AppModel {
     }
 
     func playAlbum(artist: String, album: String) {
-        run({ try $0.playAlbum(artist: artist, album: album) })
+        replacingPlaylist { self.run({ try $0.playAlbum(artist: artist, album: album) }) }
     }
+
+    /// Plays a track of the library now; the playlist goes on after it.
+    func playTrack(_ id: Int64) { run({ try $0.playTrack(id: id) }) }
 
     // MARK: looking up
 
@@ -359,9 +379,13 @@ final class AppModel {
     }
 
     /// The menu of a track: copy, look up, then (with an id) Play next and Add
-    /// to end (ui/app.js trackMenu).
-    func trackMenuItems(artist: String, title: String, year: Int?, id: Int64?) -> [NSMenuItem] {
-        var items = [UI.menuItem(t("menu.copy_song")) { [weak self] in
+    /// to end (ui/app.js trackMenu); with `play` Play at the top.
+    func trackMenuItems(artist: String, title: String, year: Int?, id: Int64?, play: Bool = false) -> [NSMenuItem] {
+        var items: [NSMenuItem] = []
+        if play, let id = id {
+            items += [UI.menuItem(t("menu.play_track")) { [weak self] in self?.playTrack(id) }, .separator()]
+        }
+        items += [UI.menuItem(t("menu.copy_song")) { [weak self] in
             self?.copyTrack(artist: artist, title: title, year: year)
         }]
         items += lookupItems(artist: artist, title: title)

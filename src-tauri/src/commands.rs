@@ -223,6 +223,16 @@ pub async fn playlist_move(app: AppHandle, from: usize, to: usize, id: TrackId) 
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn playlist_asks_replace(app: AppHandle) -> CmdResult<bool> {
+    run(app, |_, st| Ok(api::playlist_asks_replace(st))).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn play_track(app: AppHandle, id: TrackId) -> CmdResult<()> {
+    run(app, move |_, st| api::play_track(st, id)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn playlist_randomize(app: AppHandle) -> CmdResult<()> {
     run(app, |_, st| api::playlist_randomize(st)).await
 }

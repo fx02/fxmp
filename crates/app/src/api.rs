@@ -1079,6 +1079,22 @@ pub fn playlist_jump(st: &AppState, index: usize, id: TrackId) -> CmdResult<()> 
     Ok(())
 }
 
+/// Whether the user is asked before the playlist is replaced: it has tracks added
+/// by hand (see [`playlist::Playlist::has_own_tracks`]).
+pub fn playlist_asks_replace(st: &AppState) -> bool {
+    lock(&st.playlist).has_own_tracks()
+}
+
+/// Plays track `id` now: it goes in after the current track, and the playlist goes
+/// on after it.
+pub fn play_track(st: &AppState, id: TrackId) -> CmdResult<()> {
+    if add_to_playlist(st, vec![id], AddAt::Next)? == 0 {
+        return Err(i18n::t("err.track_not_playable"));
+    }
+    let index = lock(&st.playlist).queue.cursor().map_or(0, |c| c + 1);
+    playlist_jump(st, index, id)
+}
+
 /// Adds tracks by hand ("Play next" or "Add to end"); returns how many (banned
 /// and unknown ones are left out).
 pub fn playlist_add(st: &AppState, ids: Vec<TrackId>, at: AddAt) -> CmdResult<usize> {
@@ -1150,7 +1166,7 @@ pub fn playlist_move(st: &AppState, from: usize, to: usize, id: TrackId) -> CmdR
     })
 }
 
-/// "RND": the tracks still to come in a new random order; the playing one plays on.
+/// "Shuffle": the tracks still to come in a new random order; the playing one plays on.
 pub fn playlist_randomize(st: &AppState) -> CmdResult<()> {
     edit_playlist(st, |l| {
         l.queue.shuffle_upcoming();

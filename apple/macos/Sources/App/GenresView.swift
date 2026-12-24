@@ -127,12 +127,12 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
     @objc private func playSelected() {
         let keys = selectedKeys()
         guard !keys.isEmpty else { return }
-        model.run({ try $0.playGenres(keys: keys) })
+        model.playGenres(keys)
     }
 
     /// "All": every genre.
     @objc private func playAll() {
-        model.run({ try $0.playGenres(keys: []) })
+        model.playGenres([])
     }
 
     /// Mixes the selected genres into the playing playlist, without stopping it.
@@ -150,7 +150,7 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
     @objc private func playClicked() {
         let row = table.clickedRow
         guard row >= 0 && row < rows.count, let key = rows[row].genre?.key else { return }
-        model.run({ try $0.playGenres(keys: [key]) })
+        model.playGenres([key])
     }
 
     @objc private func scanPressed() {

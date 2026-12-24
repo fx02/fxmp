@@ -136,6 +136,21 @@ impl Playlist {
         };
     }
 
+    /// Whether replacing it would lose tracks added by hand: any but the current
+    /// one in a playlist made by hand, those still to come in every other (each
+    /// plays once per pass, so the played ones are spent).
+    pub fn has_own_tracks(&self) -> bool {
+        let start = match self.selection {
+            Selection::Manual => 0,
+            _ => self.queue.cursor().map_or(0, |c| c + 1),
+        };
+        self.queue
+            .order()
+            .iter()
+            .enumerate()
+            .any(|(i, e)| e.manual && i >= start && Some(i) != self.queue.cursor())
+    }
+
     /// Changes whenever the playlist is replaced or its order changes.
     pub fn version(&self) -> (u64, u64) {
         (self.generation, self.queue.version())
@@ -899,6 +914,29 @@ mod tests {
         let page = fx.page(0, 10, None);
         assert_eq!(page.title, "My playlist");
         assert!(page.rows.iter().all(|r| r.manual));
+    }
+
+    #[test]
+    fn only_tracks_added_by_hand_ask_before_a_replace() {
+        let fx = Fx::new();
+        assert!(!lock(&fx.list).has_own_tracks(), "empty");
+        let mut p = fx.play_genres(&["trance", "jazz"]);
+        take(&mut p);
+        assert!(!lock(&fx.list).has_own_tracks(), "a shuffle");
+        lock(&fx.list).queue.insert_next(&[3]);
+        assert!(lock(&fx.list).has_own_tracks(), "one to come");
+        take(&mut p);
+        assert!(!lock(&fx.list).has_own_tracks(), "it plays: spent");
+
+        lock(&fx.list).replace(Selection::Manual, Queue::fixed(&[], entropy_rng()));
+        let mut p = fx.provider();
+        assert!(!lock(&fx.list).has_own_tracks(), "new and empty");
+        lock(&fx.list).queue.append(&[1]);
+        take(&mut p);
+        assert!(!lock(&fx.list).has_own_tracks(), "only the one playing");
+        lock(&fx.list).queue.append(&[2]);
+        take(&mut p);
+        assert!(lock(&fx.list).has_own_tracks(), "a playlist made by hand");
     }
 
     #[test]

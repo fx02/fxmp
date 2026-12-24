@@ -179,7 +179,9 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     /// "Play filtered": what the filters leave becomes the playlist, then all of it shows.
     @objc private func playFiltered() {
         guard let filter = filterJson else { return }
-        model.run({ try $0.playlistPlayFiltered(filterJson: filter) }, done: { self.clearFilters() })
+        model.replacingPlaylist {
+            self.model.run({ try $0.playlistPlayFiltered(filterJson: filter) }, done: { self.clearFilters() })
+        }
     }
 
     @objc private func newPlaylist() {

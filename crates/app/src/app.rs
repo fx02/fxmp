@@ -159,6 +159,14 @@ impl App {
         api::get_playlist(&self.state, offset, limit, filter)
     }
 
+    pub fn playlist_asks_replace(&self) -> bool {
+        api::playlist_asks_replace(&self.state)
+    }
+
+    pub fn play_track(&self, id: TrackId) -> CmdResult<()> {
+        api::play_track(&self.state, id)
+    }
+
     pub fn playlist_randomize(&self) -> CmdResult<()> {
         api::playlist_randomize(&self.state)
     }

@@ -184,6 +184,8 @@ pub fn run() {
             commands::playlist_remove,
             commands::playlist_move,
             commands::playlist_new,
+            commands::playlist_asks_replace,
+            commands::play_track,
             commands::playlist_randomize,
             commands::playlist_play_filtered,
             commands::playlist_export_hint,

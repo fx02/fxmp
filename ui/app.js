@@ -533,12 +533,14 @@ async function addToPlaylist(ids, at) {
 
 /**
  * The menu of a track `{ id, artist, title, year }`: copy, look up, and (with an
- * id, unless `noAdd`) Play next / Add to end, then `extra` items.
+ * id, unless `noAdd`) Play next / Add to end, then `extra` items; `play` puts
+ * Play at the top.
  */
-function trackMenu(track, { noAdd = false, extra = [] } = {}) {
+function trackMenu(track, { noAdd = false, play = false, extra = [] } = {}) {
   const artist = track.artist || "";
   const title = track.title || "";
   const items = [{ label: t("menu.copy_song"), run: () => copySong(track) }];
+  if (play) items.unshift({ label: t("menu.play_track"), run: () => run("play_track", { id: track.id }) }, "-");
   items.push({
     label: t("menu.lookup_on"),
     sub: state.lookupServices.map((s) => ({
@@ -905,9 +907,10 @@ function clearFilters() {
 }
 
 async function onPlayFiltered() {
-  if (!pl.filter) return;
+  const filter = pl.filter;
+  if (!filter || !(await mayReplacePlaylist())) return;
   try {
-    await invoke("playlist_play_filtered", { filter: pl.filter });
+    await invoke("playlist_play_filtered", { filter });
   } catch (e) {
     toast(String(e));
     return;
@@ -1203,8 +1206,25 @@ async function addGenres(keys) {
   if (n !== undefined) toast(t("playlist.added", { n }));
 }
 
-function playGenres(keys) {
-  run("play_genres", { keys });
+/** Whether the playlist may be replaced: asks when tracks added by hand would go. */
+async function mayReplacePlaylist() {
+  if (!(await run("playlist_asks_replace"))) return true;
+  return Boolean(
+    await confirmDialog({
+      title: t("playlist.replace_title"),
+      text: t("playlist.replace_text"),
+      okLabel: t("playlist.replace_button"),
+      danger: false,
+    }),
+  );
+}
+
+async function playGenres(keys) {
+  if (await mayReplacePlaylist()) run("play_genres", { keys });
+}
+
+async function playAlbum(artist, album) {
+  if (await mayReplacePlaylist()) run("play_album", { artist, album });
 }
 
 function genreOf(key) {
@@ -1507,7 +1527,7 @@ function albumMenu(artist, album) {
     if (n !== undefined) toast(t("playlist.added", { n }));
   };
   return [
-    { label: t("menu.play_album"), run: () => run("play_album", { artist, album }) },
+    { label: t("menu.play_album"), run: () => playAlbum(artist, album) },
     "-",
     { label: t("menu.play_next"), run: add("next") },
     { label: t("menu.add_to_end"), run: add("end") },
@@ -1527,10 +1547,10 @@ function onArtistClick(e) {
       e.stopPropagation();
       const r = button.getBoundingClientRect();
       openCtx(albumMenu(artist, album), r.left, r.bottom);
-    } else run("play_album", { artist, album });
+    } else playAlbum(artist, album);
   } else if (li.classList.contains("track") && trackOf.has(li)) {
     e.stopPropagation();
-    openCtx(trackMenu(trackOf.get(li)), e.clientX, e.clientY);
+    openCtx(trackMenu(trackOf.get(li), { play: true }), e.clientX, e.clientY);
   }
 }
 
@@ -1542,7 +1562,7 @@ function onArtistMenu(e) {
     openCtx(albumMenu(li.dataset.artist, li.dataset.album), e.clientX, e.clientY);
   } else if (li.classList.contains("track") && trackOf.has(li)) {
     e.preventDefault();
-    openCtx(trackMenu(trackOf.get(li)), e.clientX, e.clientY);
+    openCtx(trackMenu(trackOf.get(li), { play: true }), e.clientX, e.clientY);
   }
 }
 

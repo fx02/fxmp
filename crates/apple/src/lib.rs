@@ -523,6 +523,16 @@ impl FxmpCore {
         })
     }
 
+    /// Whether to ask before the playlist is replaced (it has tracks added by hand).
+    pub fn playlist_asks_replace(&self) -> Res<bool> {
+        guard(|| Ok(self.app.playlist_asks_replace()))
+    }
+
+    /// Plays track `id` now, after the current one; the playlist goes on after it.
+    pub fn play_track(&self, id: i64) -> Res<()> {
+        guard(|| self.app.play_track(id).map_err(failed))
+    }
+
     pub fn playlist_randomize(&self) -> Res<()> {
         guard(|| self.app.playlist_randomize().map_err(failed))
     }

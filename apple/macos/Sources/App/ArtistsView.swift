@@ -1,7 +1,7 @@
 // The artists: a searchable tree of artists, their albums and the albums'
-// tracks, read when opened. A double-click on an album plays it; the context
-// menu (or "Add to playlist…") plays an album or adds an album or a track to the
-// playlist ("Play next", "Add to end").
+// tracks, read when opened. A double-click on an album or a track plays it (the
+// playlist goes on after the track); the context menu (or "Add to playlist…")
+// also adds an album or a track to the playlist ("Play next", "Add to end").
 
 import AppKit
 
@@ -323,7 +323,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         addButton.isEnabled = !menuItems(for: selectedNodes).isEmpty
     }
 
-    /// An album plays; an artist opens or closes.
+    /// An album or a track plays; an artist opens or closes.
     @objc private func doubleClicked() {
         let row = outline.clickedRow
         guard row >= 0, let node = outline.item(atRow: row) as? ArtistNode else { return }
@@ -332,7 +332,9 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             model.playAlbum(artist: artist, album: album.name)
         case .artist:
             if outline.isItemExpanded(node) { outline.collapseItem(node) } else { outline.expandItem(node) }
-        case .track, .note:
+        case let .track(_, track):
+            model.playTrack(track.id)
+        case .note:
             break
         }
     }
@@ -354,7 +356,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         }
         if tracks.count == 1 && nodes.count == 1 {
             let track = tracks[0]
-            return model.trackMenuItems(artist: track.artist, title: track.title, year: track.year, id: track.id)
+            return model.trackMenuItems(artist: track.artist, title: track.title, year: track.year, id: track.id, play: true)
         }
         guard tracks.count > 1 else { return [] }
         let ids = tracks.map { $0.id }
