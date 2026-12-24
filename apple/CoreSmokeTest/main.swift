@@ -143,6 +143,10 @@ do {
 
     try core.setNotify(on: true)
     check(try core.settings().contains("\"notify\":true"), "notify saved")
+    try core.setMini(on: true)
+    check(try core.settings().contains("\"mini\":true"), "mini player saved")
+    try core.setMini(on: false)
+    check(try core.settings().contains("\"mini\":false"), "mini player off saved")
     do {
         try core.setAutostart(on: true)
         fail("start at login was saved although the sink refused it")

@@ -1222,6 +1222,13 @@ pub fn set_close_to_tray(st: &AppState, on: bool) -> CmdResult<()> {
     Ok(())
 }
 
+/// The mini player (only the now-playing bar) on or off; the shell sizes its
+/// window and reads the setting again at the next start.
+pub fn set_mini(st: &AppState, on: bool) -> CmdResult<()> {
+    st.settings.update(|s| s.mini = on, |_| {});
+    Ok(())
+}
+
 /// "Notify when the track changes" (the shell reads it for each new track).
 pub fn set_notify(st: &AppState, on: bool) -> CmdResult<()> {
     st.settings.update(|s| s.notify = on, |_| {});

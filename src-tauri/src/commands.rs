@@ -531,7 +531,7 @@ pub async fn set_mini(
     height: f64,
 ) -> CmdResult<()> {
     run(app, move |_, st| {
-        st.settings.update(|s| s.mini = on, |_| {});
+        api::set_mini(st, on)?;
         let scale = window.scale_factor().unwrap_or(1.0);
         let current = window.inner_size().ok().map(|s| s.to_logical::<f64>(scale));
         let width = current.map_or(FULL_DEFAULT.width, |s| s.width);

@@ -480,6 +480,11 @@ impl FxmpCore {
         guard(|| self.app.set_notify(on).map_err(failed))
     }
 
+    /// The mini player on or off (saved; the app sizes its own windows).
+    pub fn set_mini(&self, on: bool) -> Res<()> {
+        guard(|| self.app.set_mini(on).map_err(failed))
+    }
+
     /// Switches the login item (through `EventSink::set_autostart`), then saves
     /// the setting.
     pub fn set_autostart(&self, on: bool) -> Res<()> {

@@ -256,6 +256,10 @@ impl App {
         api::set_notify(&self.state, on)
     }
 
+    pub fn set_mini(&self, on: bool) -> CmdResult<()> {
+        api::set_mini(&self.state, on)
+    }
+
     /// Switches the login item through the host, then saves the setting.
     pub fn set_autostart(&self, on: bool) -> CmdResult<()> {
         api::set_autostart(&self.state, on)
