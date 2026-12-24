@@ -18,6 +18,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         item.button?.font = NSFont.systemFont(ofSize: 15)
         let menu = NSMenu()
         menu.delegate = self
+        menu.autoenablesItems = false
         item.menu = menu
         model.observe(self, [.nowPlaying]) { [weak self] in self?.showTooltip() }
         showTooltip()
@@ -43,6 +44,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(entry(t("player.next"), #selector(next)))
         menu.addItem(entry(t("player.previous"), #selector(previous)))
         menu.addItem(.separator())
+        let copy = entry(t("tray.copy_current"), #selector(copyCurrent))
+        copy.isEnabled = model.nowPlaying != nil
+        menu.addItem(copy)
+        menu.addItem(.separator())
         menu.addItem(entry(t("tray.show"), #selector(show)))
         menu.addItem(entry(t("tray.quit"), #selector(quit)))
     }
@@ -57,6 +62,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func next() { model.next() }
     @objc private func previous() { model.previous() }
     @objc private func show() { showWindow() }
+    @objc private func copyCurrent() { model.copyCurrentSong() }
     @objc private func quit() { NSApp.terminate(nil) }
 }
 

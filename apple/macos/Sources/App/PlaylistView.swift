@@ -1,10 +1,12 @@
-// The playlist: every entry, loaded page by page as it scrolls into view; a
-// text filter, Randomize, Remove, Move up/down (or drag, without a filter),
-// a double-click plays an entry, Show current and Export.
+// The playlist: every entry, loaded page by page as it scrolls into view;
+// filters by text, genre and year (Play filtered makes them the playlist),
+// Randomize, Remove, Move up/down (or drag, without a filter), a double-click
+// plays an entry, Show current, Export and New empty playlist; each row's menu
+// copies the track or adds it again.
 
 import AppKit
 
-final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
+final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     private static let pageSize = 200
     private static let rowType = NSPasteboard.PasteboardType("hr.pvt.fxmp.native.playlist-row")
 
@@ -16,6 +18,17 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var removeButton: NSButton!
     private var upButton: NSButton!
     private var downButton: NSButton!
+    private var playFilteredButton: NSButton!
+    private var exportButton: NSButton!
+    private let genrePopup = NSPopUpButton(frame: .zero, pullsDown: true)
+    private let yearFromPopup = NSPopUpButton()
+    private let yearToPopup = NSPopUpButton()
+    private var unknownYearBox: NSButton!
+    /// The genres chosen in the genre filter (keys).
+    private var chosenGenres: [String] = []
+    private var facets: PlaylistFacets?
+    /// The playlist version the facets were read for.
+    private var facetsFor: [UInt64] = []
     /// The playlist index to select once the list shows it (after a move).
     private var selectAfterLoad: Int?
     private let emptyLabel = UI.wrapping()
@@ -48,7 +61,19 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         upButton = UI.button("▲", self, #selector(moveEntryUp), tip: t("playlist.move_up"))
         downButton = UI.button("▼", self, #selector(moveEntryDown), tip: t("playlist.move_down"))
         let current = UI.button(t("playlist.show_current"), self, #selector(showCurrent))
-        let export = UI.button(t("playlist.export"), self, #selector(exportPlaylist), tip: t("playlist.export_title"))
+        exportButton = UI.button(t("playlist.export"), self, #selector(exportPlaylist), tip: t("playlist.export_title"))
+        playFilteredButton = UI.button(t("playlist.play_filtered"), self, #selector(playFiltered))
+        let newButton = UI.button(t("playlist.new"), self, #selector(newPlaylist))
+        genrePopup.target = self
+        genrePopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        genrePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+        for (popup, key) in [(yearFromPopup, "playlist.year_from"), (yearToPopup, "playlist.year_to")] {
+            popup.target = self
+            popup.action = #selector(yearChosen)
+            popup.toolTip = t(key)
+        }
+        unknownYearBox = UI.checkbox(t("playlist.unknown_year"), self, #selector(filterChanged))
+        let manualHint = UI.wrapping(t("playlist.manual_hint"))
 
         let (scroll, table) = UI.table(columns: [("track", 420), ("length", 70)], flexible: "track")
         self.table = table
@@ -57,6 +82,9 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         table.delegate = self
         table.target = self
         table.doubleAction = #selector(playClicked)
+        let menu = NSMenu()
+        menu.delegate = self
+        table.menu = menu
         table.registerForDraggedTypes([PlaylistView.rowType])
         table.setDraggingSourceOperationMask(.move, forLocal: true)
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
@@ -64,19 +92,108 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         filterField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let header = UI.row([titleLabel, countLabel])
         let search = UI.row([filterField, current])
-        let tools = UI.row([randomize, removeButton, upButton, downButton, export])
-        let column = UI.column([header, search, tools, scroll, emptyLabel])
-        for view in [header, search, scroll, emptyLabel] {
+        let filters = UI.row([genrePopup, yearFromPopup, UI.label("–"), yearToPopup, unknownYearBox])
+        let actions = UI.row([randomize, playFilteredButton, exportButton, newButton])
+        let tools = UI.row([removeButton, upButton, downButton])
+        let column = UI.column([search, filters, header, actions, manualHint, tools, scroll, emptyLabel])
+        for view in [header, search, scroll, emptyLabel, manualHint] {
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
+        filters.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor).isActive = true
         UI.fill(self, with: column, inset: 12)
+        showFacets()
         updateButtons()
     }
 
-    private var filterJson: String? {
-        let text = filterField.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty, let data = try? JSONSerialization.data(withJSONObject: ["text": text]) else { return nil }
-        return String(decoding: data, as: UTF8.self)
+    // MARK: filters (they narrow what is shown and exported, never the play order)
+
+    private var filter: QueueFilter? {
+        func year(_ popup: NSPopUpButton) -> Int? { popup.selectedItem?.representedObject as? Int }
+        return QueueFilter.make(text: filterField.stringValue, genres: chosenGenres, from: year(yearFromPopup),
+                                to: year(yearToPopup), unknownYear: unknownYearBox.state == .on)
+    }
+
+    private var filterJson: String? { filter?.json }
+
+    private func loadFacets() {
+        model.run({ try $0.playlistFacets() }, done: { json in
+            guard let facets = try? JSON.decode(PlaylistFacets.self, json) else { return }
+            self.facets = facets
+            let keys = Set(facets.genres.map { $0.key })
+            let kept = self.chosenGenres.filter { keys.contains($0) }
+            self.showFacets()
+            if kept.count != self.chosenGenres.count {
+                self.chosenGenres = kept
+                self.filterChanged()
+            }
+        }, failed: { text in NSLog("fxmp: %@", text) })
+    }
+
+    /// The genre and year choices of the playlist, keeping what is chosen.
+    private func showFacets() {
+        func t(_ key: String, _ params: [String: Any] = [:]) -> String { model.t(key, params) }
+        let genres = Texts.facetGenres(facets, model.l10n)
+        genrePopup.removeAllItems()
+        genrePopup.addItem(withTitle: Texts.genresSummary(chosenGenres, genres, model.l10n))
+        let all = UI.menuItem(t("playlist.genres_all")) { [weak self] in
+            self?.chosenGenres = []
+            self?.filterChanged()
+        }
+        all.state = chosenGenres.isEmpty ? .on : .off
+        genrePopup.menu?.addItem(all)
+        genrePopup.menu?.addItem(.separator())
+        for genre in genres {
+            let key = genre.key
+            let item = UI.menuItem("\(genre.display) (\(L10n.formatCount(genre.count)))") { [weak self] in
+                self?.toggleGenre(key)
+            }
+            item.state = chosenGenres.contains(key) ? .on : .off
+            genrePopup.menu?.addItem(item)
+        }
+        let years = (facets?.years ?? []).map { $0.year }.sorted()
+        for (popup, key) in [(yearFromPopup, "playlist.year_from"), (yearToPopup, "playlist.year_to")] {
+            let was = popup.selectedItem?.representedObject as? Int
+            popup.removeAllItems()
+            popup.addItem(withTitle: t(key))
+            for year in years {
+                popup.addItem(withTitle: String(year))
+                popup.lastItem?.representedObject = year
+            }
+            if let was = was, let index = years.firstIndex(of: was) { popup.selectItem(at: index + 1) }
+        }
+    }
+
+    private func toggleGenre(_ key: String) {
+        if let index = chosenGenres.firstIndex(of: key) {
+            chosenGenres.remove(at: index)
+        } else {
+            chosenGenres.append(key)
+        }
+        filterChanged()
+    }
+
+    @objc private func yearChosen() { filterChanged() }
+
+    private func clearFilters() {
+        filterField.stringValue = ""
+        yearFromPopup.selectItem(at: 0)
+        yearToPopup.selectItem(at: 0)
+        unknownYearBox.state = .off
+        chosenGenres = []
+        filterChanged()
+    }
+
+    /// "Play filtered": what the filters leave becomes the playlist, then all of it shows.
+    @objc private func playFiltered() {
+        guard let filter = filterJson else { return }
+        model.run({ try $0.playlistPlayFiltered(filterJson: filter) }, done: { self.clearFilters() })
+    }
+
+    @objc private func newPlaylist() {
+        func t(_ key: String) -> String { model.t(key) }
+        guard UI.confirm(t("playlist.new_title"), t("playlist.new_text"), ok: t("playlist.new_button"),
+                         cancel: t("common.cancel"), window: window) else { return }
+        model.run({ try $0.playlistNew() })
     }
 
     private func reload() {
@@ -105,6 +222,10 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
                 moved = row
             }
             self.currentIndex = page.currentIndex
+            if page.version != self.facetsFor {
+                self.facetsFor = page.version
+                self.loadFacets()
+            }
             if replacing || page.total != self.total {
                 self.total = page.total
                 self.table.reloadData()
@@ -139,6 +260,8 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             emptyLabel.stringValue = ""
         }
         emptyLabel.isHidden = emptyLabel.stringValue.isEmpty
+        playFilteredButton.isEnabled = filter != nil && page.total > 0
+        exportButton.isEnabled = page.total > 0
         updateButtons()
     }
 
@@ -154,7 +277,10 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     // MARK: actions
 
-    @objc private func filterChanged() { reload() }
+    @objc private func filterChanged() {
+        showFacets()
+        reload()
+    }
 
     @objc private func randomize() { model.run({ try $0.playlistRandomize() }) }
 
@@ -242,9 +368,8 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     @objc private func showCurrent() {
         // Without a filter, the current entry's index is its row.
         guard let index = currentIndex else { return }
-        if !filterField.stringValue.isEmpty {
-            filterField.stringValue = ""
-            reload()
+        if filter != nil {
+            clearFilters()
             return
         }
         table.scrollRowToVisible(min(total - 1, index + 5))
@@ -275,6 +400,20 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }
+
+    /// The clicked entry's menu: copy, Play next / Add to end, Remove.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let row = table.clickedRow
+        guard row >= 0, let entry = rows[row] else { return }
+        for item in model.trackMenuItems(artist: entry.artist, title: entry.title, year: entry.year, id: entry.id) {
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(UI.menuItem(model.t("playlist.remove")) { [weak self] in
+            self?.model.run({ try $0.playlistRemove(index: UInt64(entry.index), id: entry.id) })
+        })
+    }
 
     // MARK: drag to move (without a filter, rows are the playlist's indexes)
 

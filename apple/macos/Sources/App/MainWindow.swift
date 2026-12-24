@@ -1,7 +1,13 @@
-// The window: the player on top, Genres / Playlist / Settings in tabs below.
-// A language change builds the content again in the new language.
+// The window: the player on top, Genres / Playlist / Artists / Unreadable /
+// Settings in tabs below. A language change builds the content again in the
+// new language.
 
 import AppKit
+
+/// The window's tabs, in order.
+enum Tab: Int {
+    case genres, playlist, artists, unreadable, settings
+}
 
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let model: AppModel
@@ -23,6 +29,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         build()
         model.observe(self, [.language]) { [weak self] in self?.build() }
         model.observe(self, [.toast]) { [weak self] in self?.showToast() }
+        model.observe(self, [.unreadable]) { [weak self] in self?.labelUnreadable() }
+        // After "Clear library" the genres show (empty), as in the web UI.
+        model.observe(self, [.cleared]) { [weak self] in self?.selectTab(.genres) }
     }
 
     required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -35,6 +44,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let pages: [(String, NSView)] = [
             ("tabs.genres", GenresView(model: model)),
             ("tabs.playlist", PlaylistView(model: model)),
+            ("tabs.artists", ArtistsView(model: model)),
+            ("tabs.unreadable", UnreadableView(model: model)),
             ("tabs.settings", SettingsView(model: model, window: window)),
         ]
         for (key, view) in pages {
@@ -45,6 +56,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         tabs.selectTabViewItem(at: min(selected, pages.count - 1))
         tabView = tabs
+        labelUnreadable()
 
         // The player keeps its height; the tabs take the rest.
         let compact = player.heightAnchor.constraint(equalToConstant: 0)
@@ -88,15 +100,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func selectTab(_ index: Int, scrolledToEnd: Bool = false) {
-        tabView?.selectTabViewItem(at: index)
+    func selectTab(_ tab: Tab, scrolledToEnd: Bool = false) {
+        tabView?.selectTabViewItem(at: tab.rawValue)
         show()
         if scrolledToEnd { (tabView?.selectedTabViewItem?.view as? SettingsView)?.scrollToEnd() }
     }
 
+    /// For screenshots: the Artists tab with its first artist and album open.
+    func showArtistsOpened() {
+        selectTab(.artists)
+        (tabView?.selectedTabViewItem?.view as? ArtistsView)?.opensFirst = true
+    }
+
+    /// "Unreadable (3)".
+    private func labelUnreadable() {
+        tabView?.tabViewItem(at: Tab.unreadable.rawValue).label = Texts.unreadableTabLabel(model.unreadableCount, model.l10n)
+    }
+
     /// Opens the form for a new SMB library or local folder (Settings tab).
     func addLibrary(local: Bool = false) {
-        selectTab(2)
+        selectTab(.settings)
         (tabView?.selectedTabViewItem?.view as? SettingsView)?.addLibrary(local: local)
     }
 

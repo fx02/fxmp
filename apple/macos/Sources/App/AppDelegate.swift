@@ -83,11 +83,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 window.show()
             }
             #if DEBUG
-            // For screenshots: FXMP_NATIVE_SHOW=genres|playlist|settings|settings-end|editor|local|about.
+            // For screenshots: FXMP_NATIVE_SHOW=genres|playlist|playlist-all|artists|artists-open|
+            // unreadable|settings|settings-end|editor|local|about.
             switch ProcessInfo.processInfo.environment["FXMP_NATIVE_SHOW"] {
-            case "playlist"?: window.selectTab(1)
-            case "settings"?: window.selectTab(2)
-            case "settings-end"?: window.selectTab(2, scrolledToEnd: true)
+            case "playlist"?: window.selectTab(.playlist)
+            case "artists"?: window.selectTab(.artists)
+            case "artists-open"?: window.showArtistsOpened()
+            case "playlist-all"?:
+                // Plays every genre (at the saved volume) to show a full playlist.
+                model.run({ try $0.playGenres(keys: []) })
+                window.selectTab(.playlist)
+            case "unreadable"?: window.selectTab(.unreadable)
+            case "settings"?: window.selectTab(.settings)
+            case "settings-end"?: window.selectTab(.settings, scrolledToEnd: true)
             case "editor"?: window.addLibrary()
             case "local"?: window.addLibrary(local: true)
             case "about"?: showAbout()
@@ -206,8 +214,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controls.addItem(item(t("player.next"), #selector(nextTrack), String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))))
         controls.addItem(item(t("player.previous"), #selector(previousTrack), String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))))
         controls.addItem(.separator())
+        controls.addItem(item(t("tray.copy_current"), #selector(copyCurrent), ""))
+        controls.addItem(.separator())
         controls.addItem(item(t("tabs.genres"), #selector(showGenres), "1"))
         controls.addItem(item(t("tabs.playlist"), #selector(showPlaylist), "2"))
+        controls.addItem(item(t("tabs.artists"), #selector(showArtists), "3"))
+        controls.addItem(item(t("tabs.unreadable"), #selector(showUnreadable), "4"))
         add(controls, title: t("tabs.player"), to: main)
 
         let window = NSMenu()
@@ -241,7 +253,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func nextTrack() { model?.next() }
     @objc private func previousTrack() { model?.previous() }
     @objc private func showMain() { mainWindow?.show() }
-    @objc private func showGenres() { mainWindow?.selectTab(0) }
-    @objc private func showPlaylist() { mainWindow?.selectTab(1) }
-    @objc private func showSettings() { mainWindow?.selectTab(2) }
+    @objc private func copyCurrent() { model?.copyCurrentSong() }
+    @objc private func showGenres() { mainWindow?.selectTab(.genres) }
+    @objc private func showPlaylist() { mainWindow?.selectTab(.playlist) }
+    @objc private func showArtists() { mainWindow?.selectTab(.artists) }
+    @objc private func showUnreadable() { mainWindow?.selectTab(.unreadable) }
+    @objc private func showSettings() { mainWindow?.selectTab(.settings) }
 }

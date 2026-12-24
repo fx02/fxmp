@@ -124,6 +124,63 @@ struct PlaylistPage: Decodable {
     let offset: Int
     let rows: [PlaylistRow]
     let currentIndex: Int?
+    /// Changes when the playlist is replaced or its order changes.
+    let version: [UInt64]
+}
+
+/// A genre of the playlist's genre filter (`FacetGenre`).
+struct FacetGenre: Decodable, Equatable {
+    let key: String
+    let display: String
+    let count: Int
+}
+
+struct YearCount: Decodable, Equatable {
+    let year: Int
+    let count: Int
+}
+
+/// The choices for the playlist's genre and year filters (`PlaylistFacets`).
+struct PlaylistFacets: Decodable {
+    let genres: [FacetGenre]
+    /// Oldest first.
+    let years: [YearCount]
+    let unknownYear: Int
+}
+
+/// An album of an artist (`Album`).
+struct Album: Decodable, Equatable {
+    let name: String
+    let year: Int?
+}
+
+/// A track of an album (`AlbumTrack`).
+struct AlbumTrack: Decodable, Equatable {
+    let id: Int64
+    let trackNo: Int?
+    let artist: String
+    let title: String
+    let year: Int?
+    let durationMs: UInt64?
+}
+
+/// A row of the Unreadable list (`UnreadableRow`).
+struct UnreadableRow: Decodable, Equatable {
+    let id: Int64
+    /// As read, for the eye.
+    let path: String
+    /// The same as a valid, percent-encoded URL, for "Copy path".
+    let url: String
+    let code: String?
+    let message: String?
+    let failCount: Int
+    /// Unix seconds.
+    let at: Int64?
+    /// Left out of the shuffle until the next refresh.
+    let excluded: Bool
+    let artist: String
+    let title: String
+    let year: Int?
 }
 
 struct AudioPayload: Decodable {
@@ -209,6 +266,8 @@ struct AppSettings: Decodable {
     let autostart: Bool
     let resumeAutoplay: Bool
     let closeToTray: Bool
+    /// "Restore the headset's sample rate after calls"; on unless saved off.
+    let restoreRate: Bool?
 }
 
 /// A banned track (`BannedTrack`).

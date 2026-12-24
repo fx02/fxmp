@@ -187,7 +187,7 @@ final class LibraryEditor: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    @objc private func close() { panel.close() }
+    @objc func close() { panel.close() }
 
     func windowWillClose(_ notification: Notification) {
         onClose?()

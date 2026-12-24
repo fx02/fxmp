@@ -1,9 +1,9 @@
-// The now-playing area: the track, the transport buttons, position and volume,
-// and the connection status with Retry.
+// The now-playing area: the track (its menu copies it or bans it), the
+// transport buttons, position and volume, and the connection status with Retry.
 
 import AppKit
 
-final class PlayerView: NSView {
+final class PlayerView: NSView, NSMenuDelegate {
     private let model: AppModel
     private let titleLabel = UI.label("", size: 18, bold: true)
     private let artistLabel = UI.label("", size: 14)
@@ -78,6 +78,21 @@ final class PlayerView: NSView {
         }
         column.setHuggingPriority(.required, for: .vertical)
         UI.fill(self, with: column, inset: 16)
+        let menu = NSMenu()
+        menu.delegate = self
+        self.menu = menu
+    }
+
+    /// Right-click on the player: copy the song, Never play again (ui/app.js
+    /// nowPlayingMenu, without the lookups).
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard let np = model.nowPlaying else { return }
+        for item in model.trackMenuItems(artist: np.artist, title: np.title, year: np.year, id: nil) {
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(UI.menuItem(model.t("menu.ban")) { [weak self] in self?.model.banCurrent() })
     }
 
     // MARK: actions

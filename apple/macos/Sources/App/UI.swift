@@ -122,10 +122,67 @@ enum UI {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    /// A menu item that runs `action`.
+    static func menuItem(_ title: String, enabled: Bool = true, _ action: @escaping () -> Void) -> NSMenuItem {
+        let handler = MenuAction(action)
+        let item = NSMenuItem(title: title, action: #selector(MenuAction.run), keyEquivalent: "")
+        item.target = handler
+        item.representedObject = handler
+        item.isEnabled = enabled
+        return item
+    }
+
+    /// Puts `text` on the clipboard; whether it worked.
+    @discardableResult
+    static func copy(_ text: String) -> Bool {
+        let board = NSPasteboard.general
+        board.clearContents()
+        return board.setString(text, forType: .string)
+    }
+
+    /// A two-line cell: `text` and, smaller and grey below it, `detail`.
+    static func twoLineCell(_ table: NSTableView, _ id: String, _ text: String, _ detail: String) -> NSTableCellView {
+        let identifier = NSUserInterfaceItemIdentifier("cell2." + id)
+        let view: NSTableCellView
+        if let reused = table.makeView(withIdentifier: identifier, owner: nil) as? NSTableCellView {
+            view = reused
+        } else {
+            view = NSTableCellView()
+            view.identifier = identifier
+            let top = label()
+            let bottom = label(size: NSFont.smallSystemFontSize, color: .secondaryLabelColor)
+            let stack = column([top, bottom], spacing: 1)
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(stack)
+            view.textField = top
+            NSLayoutConstraint.activate([
+                stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
+                stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -2),
+                stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                top.widthAnchor.constraint(equalTo: stack.widthAnchor),
+                bottom.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            ])
+        }
+        view.textField?.stringValue = text
+        ((view.textField?.superview as? NSStackView)?.arrangedSubviews.last as? NSTextField)?.stringValue = detail
+        return view
+    }
+
     static func showError(_ text: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = text
         alert.runModal()
     }
+}
+
+/// The target of a menu item made by `UI.menuItem` (kept alive by the item).
+final class MenuAction: NSObject {
+    private let action: () -> Void
+
+    init(_ action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    @objc func run() { action() }
 }

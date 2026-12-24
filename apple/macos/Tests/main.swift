@@ -187,6 +187,71 @@ expectTrue(!LoginItem.isStale(executable: exe, agentsFolder: agents), "nothing t
 expectTrue(LoginItem.isAutostartLaunch(["/x", "--autostart"]) && !LoginItem.isAutostartLaunch(["/x"]), "the login argument")
 try? FileManager.default.removeItem(at: agents)
 
+// Artists
+expect(Texts.limitMatches(["Abba", "Đorđe", "ACDC"], "dj", limit: 5).items.joined(separator: ","), "",
+       "no match")
+let matched = Texts.limitMatches(["Abba", "Đorđe Balašević", "ACDC", "Dorian"], "dor", limit: 1)
+expect("\(matched.items.joined(separator: ",")) \(matched.total)", "Đorđe Balašević 2", "limited matches and their total")
+expect(Texts.albumLabel(Album(name: "X", year: 1999), en), "X (1999)", "album with year")
+expect(Texts.albumLabel(Album(name: "", year: nil), en), "(no album)", "unknown album")
+let albumTrack = try! JSON.decode([AlbumTrack].self, """
+[{"id":5,"track_no":3,"artist":"A","title":"T","year":2001,"duration_ms":1000},{"id":6,"track_no":null,"artist":"B","title":"U","year":null,"duration_ms":null}]
+""")
+expect(Texts.albumTrackLabel(albumTrack[0], artist: "A"), "3. T (2001)", "an album track leaves out the album's artist")
+expect(Texts.albumTrackLabel(albumTrack[1], artist: "A"), "B – U", "a guest artist is named")
+
+// Unreadable
+let unreadable = try! JSON.decode([UnreadableRow].self, """
+[{"id":1,"path":"smb://nas/M/a b.mp3","url":"smb://nas/M/a%20b.mp3","code":"timeout","message":"slow","fail_count":2,"at":0,"excluded":true,"artist":"A","title":"T","year":null},
+ {"id":2,"path":"/x.mp3","url":"file:///x.mp3","code":"weird","message":null,"fail_count":1,"at":null,"excluded":false,"artist":"","title":"x","year":null}]
+""")
+expect(Texts.copyAllText(unreadable, en),
+       "smb://nas/M/a%20b.mp3\tThe server did not answer in time (slow)\nfile:///x.mp3\tUnknown reason", "copy all")
+expect(Texts.unreadableMeta(unreadable[0], en),
+       "The server did not answer in time · failed 2 times · skipped until the next refresh", "unreadable meta line")
+expect(Texts.unreadableTabLabel(0, en), "Unreadable", "tab without a count")
+expect(Texts.unreadableTabLabel(3, hr), hr.t("tabs.unreadable_n", ["n": 3]), "tab with a count")
+expectTrue(Texts.formatWhen(1_797_930_303, lang: "en", timeZone: TimeZone(identifier: "UTC")!).contains("2026"), "a date")
+expect(Texts.formatWhen(nil, lang: "en"), "", "no date")
+
+// Playlist filters
+expectTrue(QueueFilter.make(text: " ", genres: [], from: nil, to: nil, unknownYear: false) == nil, "an empty filter is nil")
+let filterJson = QueueFilter.make(text: " x ", genres: ["rock"], from: 2000, to: nil, unknownYear: true)!.json
+let filterObject = try! JSONSerialization.jsonObject(with: Data(filterJson.utf8)) as! [String: Any]
+expect("\(filterObject["text"]!) \(filterObject["genres"]!) \(filterObject["years"]!) \(filterObject["unknown_year"]!)"
+       .replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: " ", with: ""),
+       "x(rock)(2000,9999)1", "a filter encodes as the core expects")
+expect(QueueFilter.make(text: "", genres: [], from: 2010, to: 1990, unknownYear: false)!.json, #"{"years":[1990,2010]}"#,
+       "a reversed year range is put in order")
+let facets = try! JSON.decode(PlaylistFacets.self, """
+{"genres":[{"key":"rock","display":"Rock","count":3},{"key":"_none","display":"Unknown","count":1}],"years":[{"year":1990,"count":2}],"unknown_year":2}
+""")
+let facetGenres = Texts.facetGenres(facets, hr)
+expect(facetGenres[1].display, hr.t("genres.unknown"), "Unknown in the app's language")
+expect(Texts.genresSummary([], facetGenres, en), "All genres", "no genre chosen")
+expect(Texts.genresSummary(["rock"], facetGenres, en), "Rock", "one genre")
+expect(Texts.genresSummary(["rock", "_none"], facetGenres, en), "2 genres", "several genres")
+
+// Genre merges
+let present = [Genre(key: "rock", display: "Rock", count: 1), Genre(key: "_tag:x", display: "X", count: 1),
+               Genre(key: "pop", display: "Pop", count: 1), Genre(key: "_none", display: "Unknown", count: 1)]
+expect(Texts.mergeChoices(known: ["Pop", "Rock", "Polka"], genres: present, fromKey: "_tag:x", query: "").joined(separator: ","),
+       "Pop,Rock", "genres with tracks first")
+expect(Texts.mergeChoices(known: ["Pop", "Rock", "Polka"], genres: present, fromKey: "rock", query: "po").joined(separator: ","),
+       "Pop,Polka", "then the other known genres while searching")
+
+// Settings: restore the sample rate
+let settingsRate = try! JSON.decode(AppSettings.self, """
+{"volume":1,"device":null,"crossfade_enabled":false,"crossfade_secs":5,"normalize":false,"fill_speakers":true,"notify":true,"autostart":false,"language":"en","resume_autoplay":false,"close_to_tray":true,"restore_rate":false}
+""")
+expectTrue(settingsRate.restoreRate == false && settings.restoreRate == nil, "restore_rate decodes, absent is nil")
+for key in ["tray.copy_current", "menu.copy_song", "menu.copied", "menu.play_next", "menu.add_to_end", "menu.play_album",
+            "albums.more", "genres.add_to_playlist", "genres.merge_into", "merge.title", "merge.button", "merge.done",
+            "settings.restore_rate", "settings.danger", "settings.reset", "settings.clear", "playlist.play_filtered",
+            "playlist.new", "playlist.new_title", "playlist.manual_hint", "unreadable.hint", "artists.search"] {
+    expectTrue(en.t(key) != key && hr.t(key) != key, "text \(key)")
+}
+
 if failures > 0 {
     print("\(failures) FAILED")
     exit(1)

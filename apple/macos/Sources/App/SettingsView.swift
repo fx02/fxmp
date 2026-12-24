@@ -1,8 +1,9 @@
 // Settings, in a scroll view: the libraries (add an SMB server or a local
 // folder, edit, switch on/off, remove, test, refresh), playback (output device,
-// crossfade, normalization, all speakers, resume), general switches
-// (notifications, start at login, keep in the menu bar), the banned tracks and
-// the language.
+// crossfade, normalization, all speakers, the headset's sample rate after
+// calls, resume), general switches (notifications, start at login, keep in the
+// menu bar), the banned tracks, the language and the danger zone (reset the
+// settings, clear the library).
 
 import AppKit
 
@@ -28,6 +29,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private let crossfadeLabel = UI.label("", color: .secondaryLabelColor)
     private var normalizeBox: NSButton!
     private var speakersBox: NSButton!
+    private var restoreRateBox: NSButton!
     private var resumeBox: NSButton!
     private var notifyBox: NSButton!
     private var autostartBox: NSButton!
@@ -96,6 +98,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let crossfadeRow = UI.row([crossfadeBox, crossfadeSlider, crossfadeLabel])
         normalizeBox = UI.checkbox(t("settings.normalize"), self, #selector(normalizeChanged))
         speakersBox = UI.checkbox(t("settings.fill_speakers"), self, #selector(speakersChanged))
+        restoreRateBox = UI.checkbox(t("settings.restore_rate"), self, #selector(restoreRateChanged))
         resumeBox = UI.checkbox(t("settings.resume_autoplay"), self, #selector(resumeChanged))
 
         // General
@@ -122,21 +125,29 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         languagePopup.target = self
         languagePopup.action = #selector(languageChosen)
 
+        // Danger zone
+        let dangerTitle = heading("settings.danger")
+        dangerTitle.textColor = .systemRed
+        let reset = UI.button(t("settings.reset"), self, #selector(resetPressed))
+        let clear = UI.button(t("settings.clear"), self, #selector(clearPressed))
+        let dangerRow = UI.row([reset, clear])
+
         let views: [NSView] = [
             heading("libraries.title"), note, scroll, addRow, buttons, testLabel,
-            heading("settings.playback"), deviceRow, crossfadeRow, normalizeBox, speakersBox, resumeBox,
+            heading("settings.playback"), deviceRow, crossfadeRow, normalizeBox, speakersBox, restoreRateBox, resumeBox,
             heading("settings.general"), notifyBox, autostartBox, closeToTrayBox,
             heading("settings.banned"), bannedScroll, bannedEmpty, restoreButton,
             heading("settings.language"), languagePopup,
+            dangerTitle, dangerRow,
         ]
         let column = UI.column(views)
-        for after in [testLabel, resumeBox, closeToTrayBox, restoreButton] as [NSView] {
+        for after in [testLabel, resumeBox, closeToTrayBox, restoreButton, languagePopup] as [NSView] {
             column.setCustomSpacing(22, after: after)
         }
         for view in [note, scroll, testLabel, bannedScroll, bannedEmpty] as [NSView] {
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
-        for box in [crossfadeBox, normalizeBox, speakersBox, resumeBox, notifyBox, autostartBox, closeToTrayBox] {
+        for box in [crossfadeBox, normalizeBox, speakersBox, restoreRateBox, resumeBox, notifyBox, autostartBox, closeToTrayBox] {
             // Long Croatian texts wrap rather than widen the window.
             box!.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             box!.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor).isActive = true
@@ -212,6 +223,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         crossfadeLabel.stringValue = t("settings.seconds", ["n": s.crossfadeSecs])
         normalizeBox.state = s.normalize ? .on : .off
         speakersBox.state = s.fillSpeakers ? .on : .off
+        restoreRateBox.state = s.restoreRate != false ? .on : .off
         resumeBox.state = s.resumeAutoplay ? .on : .off
         notifyBox.state = s.notify ? .on : .off
         autostartBox.state = s.autostart ? .on : .off
@@ -258,6 +270,49 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     @objc private func speakersChanged() {
         let on = speakersBox.state == .on
         model.changeSetting { try $0.setFillSpeakers(on: on) }
+    }
+
+    @objc private func restoreRateChanged() {
+        let on = restoreRateBox.state == .on
+        model.changeSetting { try $0.setRestoreRate(on: on) }
+    }
+
+    // MARK: danger zone
+
+    /// Asks, with "Also forget servers and passwords" and what each choice does.
+    @objc private func resetPressed() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = t("settings.reset_title")
+        alert.informativeText = t("settings.reset_text")
+        alert.addButton(withTitle: t("settings.reset_button"))
+        alert.addButton(withTitle: t("common.cancel"))
+        let forget = UI.checkbox(t("settings.reset_forget"), nil, nil)
+        let note = UI.wrapping(t("settings.reset_keep_servers"))
+        note.preferredMaxLayoutWidth = 300
+        let toggle = MenuAction { note.stringValue = self.t(forget.state == .on ? "settings.reset_forget_text" : "settings.reset_keep_servers") }
+        forget.target = toggle
+        forget.action = #selector(MenuAction.run)
+        let box = UI.column([forget, note], spacing: 6)
+        box.frame = NSRect(x: 0, y: 0, width: 300, height: 80)
+        box.translatesAutoresizingMaskIntoConstraints = true
+        alert.accessoryView = box
+        let answer = withExtendedLifetime(toggle) { alert.runModal() }
+        guard answer == .alertFirstButtonReturn else { return }
+        editor?.close()
+        model.resetSettings(forgetServers: forget.state == .on)
+        loadDevices()
+    }
+
+    @objc private func clearPressed() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = t("settings.clear_title")
+        alert.informativeText = t("settings.clear_text")
+        alert.addButton(withTitle: t("settings.clear_button"))
+        alert.addButton(withTitle: t("common.cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.clearLibrary()
     }
 
     @objc private func resumeChanged() {

@@ -42,6 +42,10 @@ final class Sink: EventSink, @unchecked Sendable {
 
 enum Topic {
     case nowPlaying, position, status, libraries, genres, playlist, scan, volume, language, settings, banned, toast
+    /// The unreadable files (and their count) changed.
+    case unreadable
+    /// The library was cleared.
+    case cleared
 }
 
 final class AppModel {
@@ -62,6 +66,9 @@ final class AppModel {
     /// A short message for the user (shown for a few seconds).
     private(set) var toastText = ""
     private var notifiedTrack: Int64?
+    /// How many files cannot be read (the Unreadable tab's count).
+    private(set) var unreadableCount = 0
+    private var unreadableReload: DispatchWorkItem?
 
     private struct Observer {
         weak var owner: AnyObject?
@@ -137,6 +144,21 @@ final class AppModel {
         })
         reloadLibraries()
         reloadSettings()
+        reloadUnreadableCount()
+    }
+
+    func reloadUnreadableCount() {
+        run({ try $0.unreadableCount() }, done: { count in
+            self.unreadableCount = Int(count)
+            self.changed(.unreadable)
+        }, failed: { text in NSLog("fxmp: %@", text) })
+    }
+
+    /// Shows `settings` (the core's JSON `Settings`) as the saved settings.
+    func setSettings(_ json: String) {
+        guard let settings = try? JSON.decode(AppSettings.self, json) else { return }
+        self.settings = settings
+        changed(.settings)
     }
 
     func reloadSettings() {
@@ -203,6 +225,100 @@ final class AppModel {
         run({ try $0.banCurrent() }, done: { self.bannedChanged() })
     }
 
+    // MARK: tracks by hand
+
+    /// "Artist – Title (Year)" on the clipboard, with a short message.
+    func copyTrack(artist: String, title: String, year: Int?) {
+        copySong(Texts.trackLabel(artist: artist, title: title, year: year))
+    }
+
+    private func copySong(_ text: String) {
+        toast(UI.copy(text) ? t("menu.copied", ["text": text]) : t("unreadable.copy_failed"))
+    }
+
+    /// "Copy current song" (the tray's and the player's).
+    func copyCurrentSong() {
+        run({ try $0.currentSongText() }, done: { text in
+            if let text = text { self.copySong(text) } else { self.toast(self.t("err.nothing_playing")) }
+        })
+    }
+
+    /// "Play next" / "Add to end" for tracks; tells how many were added.
+    func addToPlaylist(_ ids: [Int64], at: AddPosition) {
+        run({ try $0.playlistAdd(ids: ids, at: at) }, done: { added in
+            self.toast(self.t("playlist.added", ["n": Int(added)]))
+        })
+    }
+
+    /// "Play next" / "Add to end" for an album.
+    func addAlbum(artist: String, album: String, at: AddPosition) {
+        run({ try $0.playlistAddAlbum(artist: artist, album: album, at: at) }, done: { added in
+            self.toast(self.t("playlist.added", ["n": Int(added)]))
+        })
+    }
+
+    func playAlbum(artist: String, album: String) {
+        run({ try $0.playAlbum(artist: artist, album: album) })
+    }
+
+    /// The menu of a track: copy, then (with an id) Play next and Add to end
+    /// (ui/app.js trackMenu, without the lookups).
+    func trackMenuItems(artist: String, title: String, year: Int?, id: Int64?) -> [NSMenuItem] {
+        var items = [UI.menuItem(t("menu.copy_song")) { [weak self] in
+            self?.copyTrack(artist: artist, title: title, year: year)
+        }]
+        if let id = id {
+            items.append(.separator())
+            items.append(UI.menuItem(t("menu.play_next")) { [weak self] in self?.addToPlaylist([id], at: .next) })
+            items.append(UI.menuItem(t("menu.add_to_end")) { [weak self] in self?.addToPlaylist([id], at: .end) })
+        }
+        return items
+    }
+
+    /// The menu of an album (ui/app.js albumMenu).
+    func albumMenuItems(artist: String, album: String) -> [NSMenuItem] {
+        [
+            UI.menuItem(t("menu.play_album")) { [weak self] in self?.playAlbum(artist: artist, album: album) },
+            .separator(),
+            UI.menuItem(t("menu.play_next")) { [weak self] in self?.addAlbum(artist: artist, album: album, at: .next) },
+            UI.menuItem(t("menu.add_to_end")) { [weak self] in self?.addAlbum(artist: artist, album: album, at: .end) },
+        ]
+    }
+
+    // MARK: danger zone
+
+    /// "Reset settings to defaults"; with `forgetServers` also the servers and
+    /// their passwords.
+    func resetSettings(forgetServers: Bool) {
+        run({ try $0.resetSettings(forgetServers: forgetServers) }, done: { json in
+            self.setSettings(json)
+            self.afterReset()
+            self.toast(self.t("settings.reset_done"))
+        }, failed: { text in
+            // Part of it may have happened (passwords deleted): show what is saved now.
+            UI.showError(text)
+            self.reloadSettings()
+            self.afterReset()
+        })
+    }
+
+    private func afterReset() {
+        reloadLibraries()
+        changed(.genres)
+    }
+
+    /// "Clear library".
+    func clearLibrary() {
+        run({ try $0.clearLibrary() }, done: {
+            self.reloadLibraries()
+            self.reloadSettings()
+            self.bannedChanged()
+            self.reloadUnreadableCount()
+            self.changed(.cleared)
+            self.toast(self.t("settings.clear_done"))
+        })
+    }
+
     func setVolume(_ value: Float) {
         volume = value
         run({ try $0.setVolume(volume: value) })
@@ -240,6 +356,12 @@ final class AppModel {
             changed(.genres)
         case "playlist-changed":
             changed(.playlist)
+        case "unreadable-changed":
+            // Comes in bursts while a scan or the player fails files.
+            unreadableReload?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.reloadUnreadableCount() }
+            unreadableReload = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
         case "libraries-changed":
             reloadLibraries()
         case "audio-changed":
