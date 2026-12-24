@@ -1113,12 +1113,13 @@ impl Catalog {
     /// tracks in each.
     pub fn genres(&self) -> Result<Vec<GenreCount>> {
         let mut st = self.conn.prepare_cached(&format!(
-            "SELECT g.key, g.display, COUNT(t.id)
-             FROM genres g
-             JOIN track_genres tg ON tg.genre_id = g.id
-             JOIN tracks t ON t.id = tg.track_id AND t.banned = 0 AND t.fail_count < ?1
-                           AND {T_ENABLED}
-             GROUP BY g.id
+            // The few tracks that do not count are looked up once, not each track.
+            "SELECT g.key, g.display, c.tracks
+             FROM (SELECT genre_id, COUNT(*) AS tracks FROM track_genres
+                   WHERE track_id NOT IN (SELECT t.id FROM tracks t
+                         WHERE t.banned <> 0 OR t.fail_count >= ?1 OR NOT {T_ENABLED})
+                   GROUP BY genre_id) c
+             JOIN genres g ON g.id = c.genre_id
              ORDER BY g.display COLLATE NOCASE, g.key"
         ))?;
         let rows = st
@@ -1178,29 +1179,8 @@ impl Catalog {
     /// The genres and years of `ids` (each track counted once; tracks of a library
     /// that is off are not counted).
     pub fn facets(&self, ids: &[TrackId]) -> Result<Facets> {
-        let wanted: HashSet<TrackId> = ids.iter().copied().collect();
-        let mut genres: Vec<GenreCount> = Vec::new();
-        let mut st = self.conn.prepare_cached(&format!(
-            "SELECT g.key, g.display, tg.track_id FROM genres g
-                 JOIN track_genres tg ON tg.genre_id = g.id
-                 JOIN tracks t ON t.id = tg.track_id AND {T_ENABLED}
-                 ORDER BY g.display COLLATE NOCASE, g.key"
-        ))?;
-        let mut rows = st.query([])?;
-        while let Some(r) = rows.next()? {
-            if !wanted.contains(&r.get::<_, TrackId>(2)?) {
-                continue;
-            }
-            let key: String = r.get(0)?;
-            match genres.last_mut() {
-                Some(g) if g.key == key => g.count += 1,
-                _ => genres.push(GenreCount {
-                    key,
-                    display: r.get(1)?,
-                    count: 1,
-                }),
-            }
-        }
+        let mut wanted: HashSet<TrackId> = ids.iter().copied().collect();
+        let mut listed: HashSet<TrackId> = HashSet::with_capacity(wanted.len());
         let mut years: std::collections::BTreeMap<u16, usize> = Default::default();
         let mut unknown_year = 0;
         let mut st = self
@@ -1208,14 +1188,42 @@ impl Catalog {
             .prepare_cached(&format!("SELECT id, year FROM tracks WHERE {ENABLED}"))?;
         let mut rows = st.query([])?;
         while let Some(r) = rows.next()? {
-            if !wanted.contains(&r.get::<_, TrackId>(0)?) {
+            let Some(id) = wanted.take(&r.get(0)?) else {
                 continue;
-            }
+            };
+            listed.insert(id);
             match r.get::<_, Option<i64>>(1)? {
                 Some(y) => *years.entry(y as u16).or_default() += 1,
                 None => unknown_year += 1,
             }
         }
+        let mut counts: HashMap<i64, usize> = HashMap::new();
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT track_id, genre_id FROM track_genres")?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            if listed.contains(&r.get(0)?) {
+                *counts.entry(r.get(1)?).or_default() += 1;
+            }
+        }
+        let genres = self
+            .conn
+            .prepare_cached(
+                "SELECT id, key, display FROM genres ORDER BY display COLLATE NOCASE, key",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .filter_map(|row: rusqlite::Result<(i64, String, String)>| match row {
+                Ok((id, key, display)) => counts.get(&id).map(|&count| {
+                    Ok(GenreCount {
+                        key,
+                        display,
+                        count,
+                    })
+                }),
+                Err(e) => Some(Err(e)),
+            })
+            .collect::<rusqlite::Result<_>>()?;
         Ok(Facets {
             genres,
             years: years
