@@ -5,7 +5,8 @@ through `crates/apple`); step 3, the macOS app, is in `apple/macos` (player,
 genres with merges, playlist with filters, moves and export, artists,
 unreadable files, SMB and local-folder libraries, playback and general
 settings, banned tracks, reset and clear, start at login, menu bar, media
-keys, the mini player, slider styles); the iOS app is not started (decided 2026-12-22).
+keys, the mini player, slider styles, player looks, the microphone settings,
+lookups); the iOS app is not started (decided 2026-12-22).
 
 ## Goal
 
@@ -111,7 +112,10 @@ try core.shutdown()                   // on quit: saves playlist and settings
   `playlistAddAlbum`, `playAlbum`, `artists`, `albums`, `albumTracks`,
   `knownGenres`, `mergeGenre`, `unreadable`, `unreadableCount`,
   `retryUnreadable`, `resetSettings`, `clearLibrary`, `setRestoreRate`,
-  `currentSongText`, `setMini`, `shutdown`. Ids are `Int64`, indexes and milliseconds
+  `currentSongText`, `setMini`, `setMic`, `micRespond`, `lookupServices`,
+  `setLookupService`, `lookupUrl`, `currentLookupUrl`, `shutdown`. The
+  microphone mode, its answer and the lookup site cross as their saved
+  names (`"lower"`, `"ignore"`, `"genius"`, `"none"`). Ids are `Int64`, indexes and milliseconds
   `UInt64`; where hand-added tracks go is the enum `AddPosition` (`.next`:
   "Play next", `.end`: "Add to end").
 - `initLogging(logDir:)` (a free function, before `FxmpCore`): the core's log
@@ -168,7 +172,10 @@ and runs both: a fresh temporary data folder (removed at the end), the
 keychain service `fxmp-native-test` (nothing is written to it), reads of
 settings, libraries, genres, connection, scan, playlist, artists, unreadable
 files and the playlist's facets, a refused bad JSON and a refused `fxmp`
-service, the mini player setting saved on and off, a refused and an accepted genre merge, adding unknown tracks (none
+service, the mini player setting saved on and off, the microphone settings
+(the level capped at 80, an unknown mode refused), the lookup sites and URLs
+(the default site, a chosen one, nothing to look up, switched off, an
+unknown site refused), a refused and an accepted genre merge, adding unknown tracks (none
 added), Play filtered with nothing left (refused), the sample-rate setting,
 reset settings and clear library. It exits 1 on any failure.
 
@@ -213,8 +220,10 @@ previous, next, ban (with a question), position slider with times (from the
 with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 "Library saved.") at the bottom of the window for four seconds.
 
-- Genres: filter, several selected, Play selected, Add to playlist (mixes the
-  selected genres into the playing playlist without stopping it), double-click
+- Genres: in sections as in the web UI (the known genres, then under
+  "Unsupported genres" the names from the tags and Unknown), filter, several
+  selected, Play selected, Add to playlist (mixes the selected genres into
+  the playing playlist without stopping it), All (every genre), double-click
   plays one; a genre's context menu adds it to the playlist or merges it into
   a known genre ("Merge into…": a search field over the genres with tracks,
   every known genre while searching; not for Unknown); refresh / cancel the
@@ -245,9 +254,13 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   refresh; an SMB library without a server reads "No server set up"); Playback
   (output device, with a saved one that is not connected still listed;
   crossfade and its length 1–10 s; normalize; stereo on all speakers; resume
-  on start; restore the headset's sample rate after calls); General (notify
-  when the track changes, start at login, closing the window keeps fxmp in the
-  menu bar — off: closing quits); the banned tracks with Restore (several at
+  on start; restore the headset's sample rate after calls; while the
+  microphone is in use: do nothing, ask, lower to the lowered volume (0–80 %)
+  or pause — the web UI's "Only these apps" is left out, it is for Windows
+  and the saved value is kept); General (notify when the track changes,
+  start at login, closing the window keeps fxmp in the menu bar — off:
+  closing quits, the slider style, the player look, the default lookup
+  service with "None"); the banned tracks with Restore (several at
   once); the language; the danger zone: Reset settings to defaults (with "Also
   forget servers and passwords" and what each choice keeps) and Clear library
   (then the Genres tab shows).
@@ -296,6 +309,27 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   when disabled, colours for light and dark appearance (dark only from macOS
   10.14). The mouse follows the same geometry as the drawing; a seek happens
   when the slider is let go.
+- Microphone in use: the core's watch (the default input running, the signal
+  of the orange dot) lowers or pauses the music; with "Ask" the bar
+  "Microphone in use" with Lower / Pause / Ignore shows in the player and
+  the mini player (the `mic-ask` event) and a notification asks.
+- Look up: every track menu (player, mini player, playlist, artists,
+  unreadable) has "Look up on" (Last.fm, MusicBrainz, Discogs, Wikipedia,
+  YouTube, Genius) and "Look up artist" on the default site; Look up current
+  song is in the Player menu and the menu bar item, and a click on the
+  playing title (player and mini player) does it, with the web UI's hint
+  "Click to look up on …" (nothing with "None"). The core builds and checks
+  the URL (only artist and title, only those sites); the app opens it with
+  `NSWorkspace`.
+- Player looks (Settings → General → Player look: Classic, Light, Night,
+  Tonal; `settings.skin*`): on a desktop the web UI only colours the
+  now-playing bar, and so does this: the bar's background and text, the
+  sliders' colours, the buttons (Light's round play button, Night's dark
+  ones, Tonal's text box), the mini player's chip, from the numbers of
+  `ui/style.css` in `Sources/Logic/PlayerSkin.swift`; kept in `look.json`
+  with the slider style (the web UI's `fxmp.look` key `skin`). Classic keeps
+  the window's own look. Without `contentTintColor` (macOS 10.13) the
+  picture buttons keep their system colour.
 - Copy current song ("Artist – Title (Year)" on the clipboard): in the Player
   menu, the menu bar item and the player's context menu (which also bans the
   track).
@@ -305,17 +339,20 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   `~/Library/Application Support/hr.pvt.fxmp.native/logs/fxmp.log`. SIGTERM
   quits like Cmd+Q (playlist and settings saved).
 
-Not done yet: the microphone settings (lower or pause the music while the
-microphone is in use, and the question bar of "Ask"), the lookup service
-(its setting, "Look up on" and "Look up artist" in the track menus, Look up
-current song), the genre list's sections (known, unsupported, Unknown) and
-Play all, the player skin setting (Settings → Player look).
+Not done yet: everything the Tauri app does on macOS is in; the iOS app,
+the Metal visualization and distribution (signing, notarization) are the
+next steps (see "Order of work").
 Checked only by screenshots and through the core's API so far, not by
-clicking: the context menus, the genre filter's pull-down, the merge dialog,
-the reset and clear questions, switching the mini player on and off by its
-buttons, dragging the styled sliders (their hover and pressed looks were
-drawn for screenshots with `FXMP_NATIVE_SLIDER_STATE`) and choosing a slider
-style in Settings. Not yet tried on a real macOS 10.13 Mac.
+clicking: the context menus (the track menu with "Look up on" and its sites
+was opened for screenshots with `FXMP_NATIVE_SHOW`), opening a lookup in the
+browser, the genre filter's pull-down, the merge dialog, the reset and clear
+questions, switching the mini player on and off by its buttons, dragging the
+styled sliders (their hover and pressed looks were drawn for screenshots with
+`FXMP_NATIVE_SLIDER_STATE`), choosing a slider style, a player look, the
+microphone mode or the lookup service in Settings, answering the microphone
+bar (shown for screenshots with a made-up `mic-ask` event; a real microphone
+was not used) and a click on the playing title. Not yet tried on a real
+macOS 10.13 Mac.
 
 **Data during development.** The app always uses
 `~/Library/Application Support/hr.pvt.fxmp.native` and the keychain service
@@ -325,7 +362,11 @@ throwaway folder, and `FXMP_NATIVE_SHOW` (`playlist`, `playlist-all` — plays
 every genre at the saved volume first, `artists`, `artists-open` — the first
 artist and album opened, `unreadable`, `settings`, `settings-end`, `editor`,
 `local`, `about`, `player` — the restored track shown at 40 % and the volume
-at 65 % without playing, `mini` — the same in the mini player, `mini-empty`)
+at 65 % without playing, `mini` — the same in the mini player, `mini-empty`,
+`mic` and `mini-mic` — the player or the mini player with the microphone
+question open, `track-menu` and `lookup-menu` — the player's track menu or
+its "Look up on" sites opened, `settings-mic` — Settings at the microphone
+setting)
 to open a view for a screenshot, `FXMP_NATIVE_APPEARANCE` (`light`, `dark`)
 and `FXMP_NATIVE_SLIDER_STATE` (`hover`, `pressed`: every styled slider drawn
 so). On a throwaway data folder no window size or place is remembered (they
