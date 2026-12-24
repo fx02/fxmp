@@ -8,6 +8,17 @@ let unknownGenreKey = "_none"
 /// Key prefix of a genre that tags name but that is not a known genre.
 let tagGenrePrefix = "_tag:"
 
+/// A row of the genre list: a genre or a section heading.
+enum GenreRow: Equatable {
+    case genre(Genre)
+    case heading(String)
+
+    var genre: Genre? {
+        if case let .genre(genre) = self { return genre }
+        return nil
+    }
+}
+
 /// What the playlist's filter controls ask for: the core's `QueueFilter`.
 struct QueueFilter: Encodable, Equatable {
     var text: String?
@@ -117,6 +128,22 @@ extension Texts {
         (facets?.genres ?? []).map { genre in
             genre.key == unknownGenreKey ? FacetGenre(key: genre.key, display: l.t("genres.unknown"), count: genre.count) : genre
         }
+    }
+
+    /// The genres as shown: "Unknown" in the app's language (ui/app.js genreView).
+    static func genreView(_ genres: [Genre], _ l: L10n) -> [Genre] {
+        genres.map { $0.key == unknownGenreKey ? Genre(key: $0.key, display: l.t("genres.unknown"), count: $0.count) : $0 }
+    }
+
+    /// The genre list's rows: the known genres, then under "Unsupported genres"
+    /// the names from the tags and Unknown; the heading only when both parts
+    /// have genres (ui/app.js renderGenres, ui/lib.mjs genreSections).
+    static func genreRows(_ genres: [Genre], _ l: L10n) -> [GenreRow] {
+        let tag = { (g: Genre) in g.key.hasPrefix(tagGenrePrefix) }
+        let known = genres.filter { $0.key != unknownGenreKey && !tag($0) }
+        let rest = genres.filter(tag) + genres.filter { $0.key == unknownGenreKey }
+        let heading: [GenreRow] = !known.isEmpty && !rest.isEmpty ? [.heading(l.t("genres.unsupported"))] : []
+        return known.map(GenreRow.genre) + heading + rest.map(GenreRow.genre)
     }
 
     /// Genres that `fromKey` can be merged into, matching `query`: the known

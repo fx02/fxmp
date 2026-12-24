@@ -1,6 +1,7 @@
-// The genres: a filterable list, several can be selected and played or added
-// to the playlist; a genre's menu adds it or merges it into a known genre; the
-// library scan (refresh, cancel, progress).
+// The genres: a filterable list in sections (known genres, then the names from
+// the tags and Unknown under "Unsupported genres"), several can be selected and
+// played or added to the playlist, or all played; a genre's menu adds it or
+// merges it into a known genre; the library scan (refresh, cancel, progress).
 
 import AppKit
 
@@ -8,10 +9,13 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
     private let model: AppModel
     private var genres: [Genre] = []
     private var shown: [Genre] = []
+    /// What the table shows: `shown` with the section heading.
+    private var rows: [GenreRow] = []
     private let filterField = NSSearchField()
     private var table: NSTableView!
     private var playButton: NSButton!
     private var addButton: NSButton!
+    private var allButton: NSButton!
     private var scanButton: NSButton!
     private let scanLabel = UI.wrapping()
     private let emptyLabel = UI.wrapping()
@@ -37,6 +41,7 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
         filterField.sendsSearchStringImmediately = true
         playButton = UI.button(t("genres.play_selected"), self, #selector(playSelected))
         addButton = UI.button(t("genres.add_selected"), self, #selector(addSelected), tip: t("genres.add_selected_title"))
+        allButton = UI.button(t("genres.all"), self, #selector(playAll))
         scanButton = UI.button(t("settings.refresh"), self, #selector(scanPressed))
 
         let (scroll, table) = UI.table(columns: [("name", 360), ("count", 80)], flexible: "name")
@@ -51,7 +56,7 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
         table.menu = menu
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
 
-        let top = UI.row([filterField, playButton, addButton])
+        let top = UI.row([filterField, playButton, addButton, allButton])
         filterField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let bottom = UI.row([scanButton, scanLabel])
         bottom.alignment = .firstBaseline
@@ -65,7 +70,7 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
     private func reload() {
         model.run({ try $0.genres() }, done: { json in
             let selected = Set(self.selectedKeys())
-            self.genres = (try? JSON.decode([Genre].self, json)) ?? []
+            self.genres = Texts.genreView((try? JSON.decode([Genre].self, json)) ?? [], self.model.l10n)
             self.applyFilter(keeping: selected)
         })
     }
@@ -73,19 +78,21 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
     private func applyFilter(keeping selected: Set<String>) {
         let query = foldForSearch(filterField.stringValue)
         shown = query.isEmpty ? genres : genres.filter { foldForSearch($0.display).contains(query) }
+        rows = Texts.genreRows(shown, model.l10n)
         table.reloadData()
-        let rows = IndexSet(shown.indices.filter { selected.contains(shown[$0].key) })
-        table.selectRowIndexes(rows, byExtendingSelection: false)
+        let keep = IndexSet(rows.indices.filter { rows[$0].genre.map { selected.contains($0.key) } ?? false })
+        table.selectRowIndexes(keep, byExtendingSelection: false)
+        allButton.isEnabled = !genres.isEmpty
         updatePlayButton()
         showEmpty()
     }
 
     private func selectedKeys() -> [String] {
-        table.selectedRowIndexes.compactMap { $0 < shown.count ? shown[$0].key : nil }
+        table.selectedRowIndexes.compactMap { $0 < rows.count ? rows[$0].genre?.key : nil }
     }
 
     private func updatePlayButton() {
-        let n = table.selectedRowIndexes.count
+        let n = selectedKeys().count
         playButton.title = n > 0 ? model.t("genres.play_selected_n", ["n": n]) : model.t("genres.play_selected")
         playButton.isEnabled = n > 0
         addButton.title = n > 0 ? model.t("genres.add_selected_n", ["n": n]) : model.t("genres.add_selected")
@@ -120,6 +127,11 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
         model.run({ try $0.playGenres(keys: keys) })
     }
 
+    /// "All": every genre.
+    @objc private func playAll() {
+        model.run({ try $0.playGenres(keys: []) })
+    }
+
     /// Mixes the selected genres into the playing playlist, without stopping it.
     @objc private func addSelected() {
         addGenres(selectedKeys())
@@ -134,8 +146,7 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
 
     @objc private func playClicked() {
         let row = table.clickedRow
-        guard row >= 0 && row < shown.count else { return }
-        let key = shown[row].key
+        guard row >= 0 && row < rows.count, let key = rows[row].genre?.key else { return }
         model.run({ try $0.playGenres(keys: [key]) })
     }
 
@@ -145,10 +156,18 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
 
     // MARK: table
 
-    func numberOfRows(in tableView: NSTableView) -> Int { shown.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        rows[row].genre != nil
+    }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let genre = shown[row]
+        guard let genre = rows[row].genre else {
+            // The heading spans the name column only; the count column stays empty.
+            guard tableColumn?.identifier.rawValue != "count", case let .heading(text) = rows[row] else { return nil }
+            return UI.cell(tableView, "heading", text, bold: true, color: .secondaryLabelColor)
+        }
         if tableColumn?.identifier.rawValue == "count" {
             return UI.cell(tableView, "count", L10n.formatCount(genre.count), color: .secondaryLabelColor, alignRight: true)
         }
@@ -162,8 +181,7 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let row = table.clickedRow
-        guard row >= 0 && row < shown.count else { return }
-        let genre = shown[row]
+        guard row >= 0 && row < rows.count, let genre = rows[row].genre else { return }
         menu.addItem(UI.menuItem(model.t("genres.add_to_playlist")) { [weak self] in self?.addGenres([genre.key]) })
         // "Unknown" cannot be merged, only added.
         if genre.key != unknownGenreKey {

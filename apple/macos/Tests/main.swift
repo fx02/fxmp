@@ -240,6 +240,22 @@ expect(Texts.mergeChoices(known: ["Pop", "Rock", "Polka"], genres: present, from
 expect(Texts.mergeChoices(known: ["Pop", "Rock", "Polka"], genres: present, fromKey: "rock", query: "po").joined(separator: ","),
        "Pop,Polka", "then the other known genres while searching")
 
+// Genre sections
+let sectionInput = [Genre(key: "_none", display: "Unknown", count: 4), Genre(key: "rock", display: "Rock", count: 1),
+                    Genre(key: "_tag:x", display: "X", count: 2), Genre(key: "pop", display: "Pop", count: 3)]
+let sectionRows = Texts.genreRows(Texts.genreView(sectionInput, hr), hr)
+expect(sectionRows.map { row -> String in
+    switch row {
+    case let .genre(genre): return genre.display
+    case let .heading(text): return "[\(text)]"
+    }
+}.joined(separator: ","), "Rock,Pop,[\(hr.t("genres.unsupported"))],X,\(hr.t("genres.unknown"))",
+       "known genres, then the heading, tag names and Unknown")
+expectTrue(hr.t("genres.unsupported") != "genres.unsupported", "the heading is translated")
+expectTrue(Texts.genreRows([sectionInput[1], sectionInput[3]], en).count == 2, "no heading without unsupported genres")
+expectTrue(Texts.genreRows([sectionInput[0], sectionInput[2]], en).count == 2, "no heading without known genres")
+expectTrue(Texts.genreRows(sectionInput, en)[2].genre == nil, "the heading is no genre")
+
 // Settings: restore the sample rate
 let settingsRate = try! JSON.decode(AppSettings.self, """
 {"volume":1,"device":null,"crossfade_enabled":false,"crossfade_secs":5,"normalize":false,"fill_speakers":true,"notify":true,"autostart":false,"language":"en","resume_autoplay":false,"close_to_tray":true,"restore_rate":false}
