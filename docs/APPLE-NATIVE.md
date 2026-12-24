@@ -6,7 +6,11 @@ genres with merges, playlist with filters, moves and export, artists,
 unreadable files, SMB and local-folder libraries, playback and general
 settings, banned tracks, reset and clear, start at login, menu bar, media
 keys, the mini player, slider styles, player looks, the microphone settings,
-lookups); the iOS app is not started (decided 2026-12-22).
+lookups); the iOS app is not started (decided 2026-12-22). From 0.2.0 the
+native app replaces the Tauri app on macOS (decided 2026-12-24): it takes over
+its bundle id, data, keychain service, log and login item (see "Identity and
+data"), and CI builds its disk image; the Tauri app stays for Windows and
+Android.
 
 ## Goal
 
@@ -73,8 +77,8 @@ Old Macs decide the toolkit:
    (`scripts/build-apple-core.sh`); a Swift test calls into Rust. Done: see
    "The Swift interface" below.
 3. macOS app (AppKit): player, genres, playlist, settings, menu bar, media
-   keys, Keychain. Run it next to the Tauri build until it does everything that
-   one does. Started: see "The macOS app (step 3)" below.
+   keys, Keychain. Done, and since 0.2.0 the macOS app: see "The macOS app
+   (step 3)" below.
 4. iOS app: the same views in a phone layout, background playback, the lock
    screen.
 5. Visualization in Metal on both.
@@ -90,8 +94,10 @@ from the Tauri commands and events (Swift decodes it with `Codable`; the field
 names are the Rust ones, `snake_case`).
 
 ```swift
+let paths = try appIdentity(home: NSHomeDirectory(), debug: false,
+                            dataDirOverride: nil, keychainOverride: nil)
 let core = try FxmpCore(
-    config: CoreConfig(dataDir: folder.path, keychainService: "fxmp-native"),
+    config: CoreConfig(dataDir: paths.dataDir, keychainService: paths.keychainService),
     sink: sink)                       // an EventSink
 let settings = try core.settings()   // JSON Settings
 try core.playGenres(keys: ["rock"])
@@ -118,6 +124,10 @@ try core.shutdown()                   // on quit: saves playlist and settings
   names (`"lower"`, `"ignore"`, `"genius"`, `"none"`). Ids are `Int64`, indexes and milliseconds
   `UInt64`; where hand-added tracks go is the enum `AddPosition` (`.next`:
   "Play next", `.end`: "Add to end").
+- `appIdentity(home:debug:dataDirOverride:keychainOverride:)` (a free
+  function): the app's folders and keychain service (see "Identity and data").
+- `importWebLook(webkitDir:dataDir:)` (a free function, before `FxmpCore`):
+  brings the Tauri app's slider style and player look over to `look.json`.
 - `initLogging(logDir:)` (a free function, before `FxmpCore`): the core's log
   goes to stderr and to `fxmp.log` in that folder (`info`, the `smb` crate from
   `warn`, UTC times; rotated at 2 MB into `fxmp.old.log`).
@@ -134,14 +144,28 @@ try core.shutdown()                   // on quit: saves playlist and settings
   only when that worked; every `saveSettings` also passes the saved value to
   the sink, as the Tauri app does with its plugin.
 
-**Data and passwords during development.** The native app never shares the
-Tauri app's data: `CoreConfig.dataDir` holds settings, catalog and playlist,
-and passwords go to the keychain under `CoreConfig.keychainService`. The core
-refuses the Tauri app's services (`fxmp`, `fxmp-dev`), SMB Music Player's, and
-the folders `hr.pvt.fxmp` and `hr.pvt.smb-music-player`. It also skips what
-only the Tauri app does at start (`Platform::fixed_dirs`): no `SMP_DATA_DIR`
-override, no portable `fxmp-data` folder and no migration from SMB Music
-Player.
+**Identity and data.** `CoreConfig.dataDir` holds settings, catalog and
+playlist, and passwords go to the keychain under `CoreConfig.keychainService`.
+`appIdentity` gives the macOS app's: a release build uses exactly the Tauri
+app's, `~/Library/Application Support/hr.pvt.fxmp` (settings, catalog,
+playlist, `look.json`), `~/Library/Logs/hr.pvt.fxmp` (the log), the keychain
+service `fxmp` (the same `Keychain` type, so the same accounts) and
+`~/Library/LaunchAgents` for the login item; the overrides are ignored. A
+debug build never touches them: `~/Library/Application Support/hr.pvt.fxmp.dev`
+(or `dataDirOverride`, absolute) with the log, the login item and the WebKit
+folder inside it, and the keychain service `fxmp-dev` (or `keychainOverride`);
+an override naming the real folders or service is refused. The settings are
+the same Rust `Settings` the Tauri app saves, and the app changes them as JSON
+objects, so no field is lost (the smoke test round-trips a Tauri
+`settings.json` with every field). The core refuses SMB Music Player's
+keychain services and folder, and skips what only the Tauri app does at start
+(`Platform::fixed_dirs`): no `SMP_DATA_DIR` override, no portable `fxmp-data`
+folder and no migration from SMB Music Player (the Tauri app did that long
+ago). The web UI kept the slider style and player look in WebKit's
+localStorage (`fxmp.look`); `importWebLook` reads it once from a copy of
+`~/Library/WebKit/hr.pvt.fxmp/WebsiteData/…/localstorage.sqlite3` into
+`look.json` (never over an existing one; anything unreadable leaves the
+defaults).
 
 **Building.** `scripts/build-apple-core.sh` (needs the `aarch64-apple-darwin`
 and `x86_64-apple-darwin` Rust targets and Xcode):
@@ -169,37 +193,50 @@ those Rust targets are installed.
 `apple/CoreSmokeTest/run.sh` builds a command-line test against the
 XCFramework for arm64 (macOS 11) and x86_64 (macOS 10.13, run under Rosetta)
 and runs both: a fresh temporary data folder (removed at the end), the
-keychain service `fxmp-native-test` (nothing is written to it), reads of
+keychain service `fxmp-smoke-test` (nothing is written to it), the
+identity (a release build's folders and service, a debug build's, the real
+ones refused for a debug build), no web view look to bring over, reads of
 settings, libraries, genres, connection, scan, playlist, artists, unreadable
-files and the playlist's facets, a refused bad JSON and a refused `fxmp`
-service, the mini player setting saved on and off, the microphone settings
+files and the playlist's facets, a refused bad JSON and a refused SMB Music
+Player service, the mini player setting saved on and off, the microphone settings
 (the level capped at 80, an unknown mode refused), the lookup sites and URLs
 (the default site, a chosen one, nothing to look up, switched off, an
 unknown site refused), a refused and an accepted genre merge, adding unknown tracks (none
 added), Play filtered with nothing left (refused), the sample-rate setting,
-reset settings and clear library. It exits 1 on any failure.
+reset settings and clear library, and a Tauri `settings.json` with every
+field read unchanged and saved back unchanged. It exits 1 on any failure.
 
 ## The macOS app (step 3)
 
 `apple/macos` is the native macOS app: Swift 5 language mode, AppKit only (no
 SwiftUI, no nibs, no Swift packages), deployment target macOS 10.13, universal
-(arm64 + x86_64), bundle id `hr.pvt.fxmp.native`, ad-hoc signed.
+(arm64 + x86_64), bundle id `hr.pvt.fxmp` (a debug build `hr.pvt.fxmp.dev`),
+ad-hoc signed with that identifier, as the Tauri app was (macOS keeps the
+local network permission by it).
 
 ```sh
+scripts/package-macos.sh                 # release app + apple/build/dmg/fxmp_<version>_universal.dmg
 scripts/build-macos-native.sh            # core (build-apple-core.sh) + app, release
 scripts/build-macos-native.sh --no-core  # app only, over the existing core build
 scripts/build-macos-native.sh --debug    # a DEBUG build (see below)
-open apple/build/fxmp.app
 ```
+
+Never open a release build for a try on a Mac with real fxmp data: it is the
+installed app (its data, keychain and login item). Use a debug build.
 
 The script runs the logic tests, compiles the sources with `swiftc` once per
 architecture (`-target <arch>-apple-macosx10.13`; arm64 comes out as 11.0, the
 first macOS for Apple Silicon), joins them with `lipo`, writes the bundle
 (`Info.plist` with the version of `src-tauri/tauri.conf.json`,
-`NSLocalNetworkUsageDescription`, the icon, `ui/locales/*.json`), copies the
+`NSLocalNetworkUsageDescription` and the other keys of the Tauri bundle, the
+icon, `ui/locales/*.json`), copies the
 Swift runtime into `Contents/Frameworks` with `swift-stdlib-tool` (used only on
 macOS before 10.14.4; the binary looks in `/usr/lib/swift` first), signs ad hoc
-and prints the minimum macOS of each architecture. There is no Xcode project:
+and prints the minimum macOS of each architecture. `scripts/package-macos.sh`
+then packs it with `hdiutil` into a drag-to-install disk image (`fxmp.app`,
+an `Applications` link, the app icon as volume icon) and checks the copy in
+the image: identifier `hr.pvt.fxmp`, both architectures, minimum macOS 10.13
+and 11.0, the version. CI does the same and uploads the image. There is no Xcode project:
 the build is the script, and the sources are plain files. Note that
 `build-apple-core.sh` empties `apple/build` first, the app included.
 
@@ -268,17 +305,25 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   own test, or for a local folder the path, Choose folder… (`NSOpenPanel`) and
   Check folder; the first library's servers are saved with `saveSettings`, the
   others with `saveLibrary`; passwords go to the keychain service
-  `fxmp-native` through the core. A new library that is on is scanned at once.
+  `fxmp` through the core. A new library that is on is scanned at once.
 - Notifications: a new track shows `Artist – Title` and the year when the
   setting is on (`NSUserNotification`, the API macOS 10.13 has).
-- Start at login: a LaunchAgent `~/Library/LaunchAgents/hr.pvt.fxmp.native.plist`
-  (the native bundle id only; the Tauri app's login item is never touched)
-  that runs the app with `--autostart`, read by macOS at the next login.
+- Start at login: the LaunchAgent `~/Library/LaunchAgents/fxmp.plist` that runs
+  the app with `--autostart`, read by macOS at the next login: the file the
+  Tauri app's autostart plugin writes (label `fxmp`, the product name), so
+  the setting carries over and there is only ever one entry.
   `SMLoginItemSetEnabled` would need a login helper app inside the bundle and
   its own signing, `SMAppService` macOS 13: a LaunchAgent works on 10.13 with
-  nothing else. At start an existing LaunchAgent that names another copy of
-  the app (moved since) is written again; a start at login stays in the menu
-  bar once a library is set up.
+  nothing else. At start, as the Tauri app does, the setting on writes it when
+  it is missing or names another program (moved since; a Tauri-written one
+  for the same path is kept as it is), the setting off removes it, and the
+  login item of earlier native builds (`hr.pvt.fxmp.native.plist`) is
+  removed; a start at login stays in the menu bar once a library is set up.
+- One fxmp: the first takes a lock on `fxmp.lock` in the data folder (its
+  process id inside); a second launch on the same folder asks it to show its
+  window (a distributed notification, then activating its process) and quits,
+  quietly for a start at login. A release build also hands over to a running
+  copy with the same bundle id (the Tauri app takes no lock).
 - The app menu (About, Settings…, Hide, Hide Others, Show All, Quit), Edit,
   Player and Window menus in the app's language (`appmenu.*` keys in
   `ui/locales`, which the web UI does not use). About shows the version, the
@@ -336,10 +381,13 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 - The menu bar item shows the track and has play/pause, next, previous, copy
   current song, show window and quit; media keys, Control Center and the Touch Bar work through
   `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter`. The log is
-  `~/Library/Application Support/hr.pvt.fxmp.native/logs/fxmp.log`. SIGTERM
+  `~/Library/Logs/hr.pvt.fxmp/fxmp.log`, the Tauri app's. SIGTERM
   quits like Cmd+Q (playlist and settings saved).
 
-Not done yet: everything the Tauri app does on macOS is in; the iOS app,
+Not carried over from the Tauri app on macOS: the menu bar icon's click to
+pause and double click to skip (the native item opens its menu), and that
+menu's Ban, Genre, Volume and Output entries; the portable `fxmp-data` folder.
+Not done yet: the iOS app,
 the Metal visualization and distribution (signing, notarization) are the
 next steps (see "Order of work").
 Checked only by screenshots and through the core's API so far, not by
@@ -354,29 +402,32 @@ bar (shown for screenshots with a made-up `mic-ask` event; a real microphone
 was not used) and a click on the playing title. Not yet tried on a real
 macOS 10.13 Mac.
 
-**Data during development.** The app always uses
-`~/Library/Application Support/hr.pvt.fxmp.native` and the keychain service
-`fxmp-native`. A DEBUG build (`--debug`) also reads `FXMP_NATIVE_DATA_DIR` (an
-absolute folder) and `FXMP_NATIVE_KEYCHAIN_SERVICE`, so it can run on a
-throwaway folder, and `FXMP_NATIVE_SHOW` (`playlist`, `playlist-all` — plays
+**Data during development.** A release build uses the installed app's data
+(see "Identity and data"). A DEBUG build (`--debug`) uses
+`~/Library/Application Support/hr.pvt.fxmp.dev` and the keychain service
+`fxmp-dev`, or the folder in `FXMP_NATIVE_DATA_DIR` (absolute) and the service
+in `FXMP_NATIVE_KEYCHAIN_SERVICE` (the real ones are refused), so it can run
+on a throwaway folder; it also reads `FXMP_NATIVE_SHOW` (`playlist`, `playlist-all` — plays
 every genre at the saved volume first, `artists`, `artists-open` — the first
 artist and album opened, `unreadable`, `settings`, `settings-end`, `editor`,
 `local`, `about`, `player` — the restored track shown at 40 % and the volume
 at 65 % without playing, `mini` — the same in the mini player, `mini-empty`,
+`playing`, `paused`, `mini-playing`, `mini-paused` — a made-up track playing
+or paused (the pause or the play symbol),
 `mic` and `mini-mic` — the player or the mini player with the microphone
 question open, `track-menu` and `lookup-menu` — the player's track menu or
 its "Look up on" sites opened, `settings-mic` — Settings at the microphone
 setting)
 to open a view for a screenshot, `FXMP_NATIVE_APPEARANCE` (`light`, `dark`)
 and `FXMP_NATIVE_SLIDER_STATE` (`hover`, `pressed`: every styled slider drawn
-so). On a throwaway data folder no window size or place is remembered (they
-would go to the real app's defaults).
-With `FXMP_NATIVE_DATA_DIR` set, start at login writes its LaunchAgent into
-`<that folder>/LaunchAgents`, never into `~/Library/LaunchAgents`:
+so). On a throwaway data folder no window size or place is remembered. A
+debug build writes its LaunchAgent into `LaunchAgents` in its data folder,
+never into `~/Library/LaunchAgents`, and reads the web view look from
+`WebKit` there:
 
 ```sh
-open -n --env FXMP_NATIVE_DATA_DIR=/tmp/fxmp-native-try \
-    --env FXMP_NATIVE_KEYCHAIN_SERVICE=fxmp-native-test apple/build/fxmp.app
+open -n --env FXMP_NATIVE_DATA_DIR=/tmp/fxmp-try \
+    --env FXMP_NATIVE_KEYCHAIN_SERVICE=fxmp-try apple/build/fxmp.app
 ```
 
 ## What is needed
@@ -390,8 +441,6 @@ open -n --env FXMP_NATIVE_DATA_DIR=/tmp/fxmp-native-try \
 
 ## Open questions
 
-- Does the macOS Tauri build stay once the native one is complete, or is it
-  replaced?
 - A Swift app for macOS before 10.14.4 carries the Swift runtime; the smoke
   test is a bare command-line tool and only ran on the current macOS. Whether
   the core runs on 10.13 is checked by the objects' minimum version so far;

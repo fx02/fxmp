@@ -4,7 +4,8 @@ What the owner asked for that is not done yet. The order is not a priority.
 
 ## Later
 
-- **Lower memory use.** Consider a native UI instead of the WebView.
+- **Lower memory use** on Windows and Android: a native UI instead of the
+  WebView, as on macOS since 0.2.0.
 - **A web version** hosted on Debian.
 - **Android:** local folders on the phone; a release build in CI.
 
@@ -71,6 +72,7 @@ Tauri builds for iOS; the Android work (`src/mobile`) is the model.
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Native macOS app** (2026-12-24, 0.2.0): on macOS fxmp is now a native app (Swift and AppKit over the same Rust core, no web view) that runs on macOS 10.13 High Sierra and later, Intel and Apple Silicon; the Tauri app stays for Windows and Android. Installed over 0.1.x it continues where that one was: the same bundle id and ad-hoc signature identifier, data folder, keychain service, log and login item, and the slider style and player look are brought over from the web view once. A second launch brings the running app forward. Its own drag-to-install disk image (`scripts/package-macos.sh`), built in CI. Also: the pause symbol (and previous/next) sits in the middle of its button.
 - **Headset back to full quality after a call** (2026-12-23, 0.1.10, macOS): a call app (Teams) that uses a headset's microphone drops the device to 8 or 16 kHz and leaves it there, and fxmp played at that rate. While its output device runs below 32 kHz fxmp checks every 5 s whether any app records; once none does, it sets the device back to the last music rate it saw on it (else 48 kHz, else its highest rate up to 48 kHz), one try per device. A rate change now reopens the same device at the new rate instead of falling back to the default one. Setting "Restore the headset's sample rate after calls", on by default. Also: a refresh that meets a running library check waits for its answer. And after a network failure the next track waits 1, 2, 4, then 8 s (a skip by the listener does not): when the Mac woke from sleep with a dead share, the player used to fail 20 tracks within one second and the window flickered through them. And a paused track inside its last crossfade seconds (a playlist restored paused near a track's end, or a track shorter than the crossfade) no longer starts the crossfade unheard and walks on through the playlist.
 - **Why it cannot connect** (2026-12-22, 0.1.9): the status and a popup say whether the password was refused, the share or folder is missing, or the server does not answer, naming the server; Change password opens its field. The log keeps the server's own error. macOS builds are signed with the stable identifier `hr.pvt.fxmp` and say why they need the local network, so the Local Network permission survives updates (before, every build had a new identifier and lost it: "No route to host").
 - **"Cannot connect" with Retry** (2026-11-23): the status names the share that did not answer, with no VPN guess, and a Retry button reconnects at once.
