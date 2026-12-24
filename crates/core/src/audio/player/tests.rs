@@ -1514,3 +1514,60 @@ fn time_left_counts_from_the_seek() {
     assert_eq!(super::frames_left(240_000, 0, 0, 48_000), 240 * 48_000);
     assert_eq!(super::frames_left(1_000, 5_000, 10, 48_000), 0);
 }
+
+/// Answers every `offline/` path as a lost connection; everything else from fixtures.
+struct OfflineSource(LocalSource);
+
+impl MusicSource for OfflineSource {
+    fn walk(
+        &self,
+        on_entry: &mut dyn FnMut(FileEntry),
+    ) -> std::result::Result<WalkReport, SourceError> {
+        self.0.walk(on_entry)
+    }
+    fn open(&self, rel_path: &str) -> std::result::Result<Box<dyn ReadSeek>, SourceError> {
+        if rel_path.starts_with("offline/") {
+            return Err(SourceError::Unreachable);
+        }
+        self.0.open(rel_path)
+    }
+    fn describe(&self) -> String {
+        "offline".into()
+    }
+}
+
+#[test]
+fn network_failures_wait_before_the_next_track() {
+    let source: Arc<dyn MusicSource> = Arc::new(OfflineSource(LocalSource::new(tests_dir())));
+    let mut h = Harness::new(Opts {
+        source: Some(source),
+        ..Default::default()
+    });
+    let offline = |id| PlayItem {
+        id,
+        library: crate::DEFAULT_LIBRARY,
+        rel_path: format!("offline/{id}.mp3"),
+        gain_db: 0.0,
+        start_ms: 0,
+    };
+    let t = Instant::now();
+    h.play(vec![offline(1), offline(2), tone(3, 500)]);
+    h.wait("skip of 1", 5, |e| matches!(e, Event::TrackSkipped { id: 1, .. }));
+    let first = t.elapsed();
+    h.wait("skip of 2", 5, |e| matches!(e, Event::TrackSkipped { id: 2, .. }));
+    assert!(
+        t.elapsed() - first >= Duration::from_millis(900),
+        "second failure came {:?} after the first",
+        t.elapsed() - first
+    );
+    // The next skip is the listener's: no waiting.
+    h.player.send(Command::Next);
+    let asked = t.elapsed();
+    h.wait("start of 3", 5, |e| *e == Event::TrackStarted { id: 3 });
+    assert!(
+        t.elapsed() - asked < Duration::from_millis(1500),
+        "Next waited {:?}",
+        t.elapsed() - asked
+    );
+    assert_eq!(h.calls().first(), Some(&Call::Failed(1, "unreachable")));
+}

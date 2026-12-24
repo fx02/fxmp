@@ -32,6 +32,11 @@ const OUT_STALL_GRACE: Duration = Duration::from_millis(100);
 const SINK_RETRY: Duration = Duration::from_secs(1);
 const SINK_FULL_WAIT: Duration = Duration::from_millis(10);
 const IDLE_WAIT: Duration = Duration::from_millis(500);
+/// After a network failure the next track waits this long, doubling per failure
+/// in a row up to `NETWORK_HOLD_MAX`: a lost share (the Mac woke from sleep) must
+/// not run through the playlist while the connection comes back.
+const NETWORK_HOLD_FIRST: Duration = Duration::from_secs(1);
+const NETWORK_HOLD_MAX: Duration = Duration::from_secs(8);
 /// How often the position of the playing track is reported.
 const POSITION_EVERY: Duration = Duration::from_millis(250);
 /// Fade-in of a track that starts part way in (resuming where it stopped).
@@ -204,6 +209,9 @@ struct Engine {
     exhausted: bool,
     idle_reported: bool,
     failures: u32,
+    /// Network failures in a row, and until when the next track waits.
+    network_failures: u32,
+    hold_until: Option<Instant>,
 
     /// Outgoing deck (fading out), current deck, and the deck being prepared.
     out: Option<Deck>,
@@ -271,6 +279,8 @@ impl Engine {
             exhausted: false,
             idle_reported: true,
             failures: 0,
+            network_failures: 0,
+            hold_until: None,
             out: None,
             cur: None,
             next: None,
@@ -370,6 +380,7 @@ impl Engine {
                 self.exhausted = false;
                 self.idle_reported = false;
                 self.failures = 0;
+                self.clear_hold();
                 // Fade the current track out towards the new selection.
                 self.pending_skips = u32::from(self.cur.is_some());
                 if self.paused {
@@ -391,6 +402,7 @@ impl Engine {
                 }
             }
             Command::Next => {
+                self.clear_hold();
                 if self.retry_feeding() {
                     // Gave up waiting after too many failures: trying again.
                 } else if !self.nothing_loaded() || self.provider.is_some() {
@@ -483,6 +495,7 @@ impl Engine {
             self.stopped_feeding = false;
             self.idle_reported = false;
             self.failures = 0;
+            self.clear_hold();
             true
         } else {
             false
@@ -646,12 +659,29 @@ impl Engine {
                     reason: failure.message,
                 });
                 self.failures += 1;
+                if failure.code.is_transient() {
+                    self.hold_after_network_failure();
+                }
                 if self.failures >= MAX_CONSECUTIVE_FAILURES {
                     log::warn!("{} tracks failed in a row; waiting", self.failures);
                     self.stopped_feeding = true;
                 }
             }
         }
+    }
+
+    fn hold_after_network_failure(&mut self) {
+        let wait = NETWORK_HOLD_FIRST
+            .saturating_mul(1 << self.network_failures.min(4))
+            .min(NETWORK_HOLD_MAX);
+        self.network_failures += 1;
+        log::info!("network failure: next track in {} s", wait.as_secs());
+        self.hold_until = Some(Instant::now() + wait);
+    }
+
+    fn clear_hold(&mut self) {
+        self.network_failures = 0;
+        self.hold_until = None;
     }
 
     fn slot(&mut self, s: Slot) -> &mut Option<Deck> {
@@ -671,6 +701,7 @@ impl Engine {
         let resumed = (deck.item.start_ms > 0).then(|| self.secs_to_frames(RESUME_FADE_SECS));
         deck.fade_in = fade_in.or(resumed).map(Ramp::new);
         self.failures = 0;
+        self.clear_hold();
         self.grace_since = None;
         let id = deck.item.id;
         if let Some(p) = self.provider.as_mut() {
@@ -798,6 +829,9 @@ impl Engine {
 
     fn preload(&mut self) {
         if self.next.is_some() || self.stopped_feeding || self.provider.is_none() {
+            return;
+        }
+        if self.hold_until.is_some_and(|t| Instant::now() < t) {
             return;
         }
         let due = match &self.cur {
