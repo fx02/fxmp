@@ -785,6 +785,8 @@ impl Engine {
     }
 
     /// Natural end of the current track: crossfade into the next, or hand over directly.
+    /// Paused, a track already inside its crossfade (shorter than it, or cued near its
+    /// end) waits: the crossfade would otherwise hand over to the next one unheard.
     fn advance_current(&mut self) {
         if let Some(cur) = &self.cur {
             let s = cur.status();
@@ -794,6 +796,7 @@ impl Engine {
                 self.grace_since = None;
                 self.report_end(&mut deck);
             } else if s.done
+                && !self.paused
                 && (s.buffered as u64) <= self.crossfade_frames()
                 && self.next.is_some()
             {
