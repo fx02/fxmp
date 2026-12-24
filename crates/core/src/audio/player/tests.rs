@@ -1515,7 +1515,9 @@ fn time_left_counts_from_the_seek() {
     assert_eq!(super::frames_left(1_000, 5_000, 10, 48_000), 0);
 }
 
-/// Answers every `offline/` path as a lost connection; everything else from fixtures.
+/// Answers every `offline/` path as a lost connection, every `dead-worker/` path
+/// with the SMB library's error after the computer slept; everything else from
+/// fixtures.
 struct OfflineSource(LocalSource);
 
 impl MusicSource for OfflineSource {
@@ -1529,6 +1531,10 @@ impl MusicSource for OfflineSource {
         if rel_path.starts_with("offline/") {
             return Err(SourceError::Unreachable);
         }
+        if rel_path.starts_with("dead-worker/") {
+            let e = smb::Error::MessageProcessingError("Failed to send message to worker!".into());
+            return Err(crate::source::smb::map_err(&e));
+        }
         self.0.open(rel_path)
     }
     fn describe(&self) -> String {
@@ -1538,6 +1544,15 @@ impl MusicSource for OfflineSource {
 
 #[test]
 fn network_failures_wait_before_the_next_track() {
+    failures_wait_before_the_next_track("offline");
+}
+
+#[test]
+fn a_dead_smb_worker_waits_before_the_next_track() {
+    failures_wait_before_the_next_track("dead-worker");
+}
+
+fn failures_wait_before_the_next_track(folder: &str) {
     let source: Arc<dyn MusicSource> = Arc::new(OfflineSource(LocalSource::new(tests_dir())));
     let mut h = Harness::new(Opts {
         source: Some(source),
@@ -1546,7 +1561,7 @@ fn network_failures_wait_before_the_next_track() {
     let offline = |id| PlayItem {
         id,
         library: crate::DEFAULT_LIBRARY,
-        rel_path: format!("offline/{id}.mp3"),
+        rel_path: format!("{folder}/{id}.mp3"),
         gain_db: 0.0,
         start_ms: 0,
     };
