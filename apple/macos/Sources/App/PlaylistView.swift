@@ -20,7 +20,11 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     private var downButton: NSButton!
     private var playFilteredButton: NSButton!
     private var exportButton: NSButton!
-    private let genrePopup = NSPopUpButton(frame: .zero, pullsDown: true)
+    private let genreButton = PopoverButton()
+    private lazy var genrePicker = GenrePicker(l10n: { [unowned self] in self.model.l10n }) { [weak self] keys in
+        self?.chosenGenres = keys
+        self?.filterChanged()
+    }
     private let yearFromPopup = NSPopUpButton()
     private let yearToPopup = NSPopUpButton()
     private var unknownYearBox: NSButton!
@@ -31,7 +35,7 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     private var facetsFor: [UInt64] = []
     /// The playlist index to select once the list shows it (after a move).
     private var selectAfterLoad: Int?
-    private let emptyLabel = UI.wrapping()
+    private let emptyLabel = UI.wrapping(fillsWidth: true)
 
     /// Rows of the filtered playlist by row number, as far as loaded.
     private var rows: [Int: PlaylistRow] = [:]
@@ -64,16 +68,20 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         exportButton = UI.button(t("playlist.export"), self, #selector(exportPlaylist), tip: t("playlist.export_title"))
         playFilteredButton = UI.button(t("playlist.play_filtered"), self, #selector(playFiltered))
         let newButton = UI.button(t("playlist.new"), self, #selector(newPlaylist))
-        genrePopup.target = self
-        genrePopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        genrePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+        genreButton.onOpen = { [weak self] in
+            guard let self = self else { return }
+            self.genrePicker.open(from: self.genreButton)
+        }
+        genreButton.toolTip = t("genres.filter")
+        genreButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        genreButton.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
         for (popup, key) in [(yearFromPopup, "playlist.year_from"), (yearToPopup, "playlist.year_to")] {
             popup.target = self
             popup.action = #selector(yearChosen)
             popup.toolTip = t(key)
         }
         unknownYearBox = UI.checkbox(t("playlist.unknown_year"), self, #selector(filterChanged))
-        let manualHint = UI.wrapping(t("playlist.manual_hint"))
+        let manualHint = UI.wrapping(t("playlist.manual_hint"), fillsWidth: true)
 
         let (scroll, table) = UI.table(columns: [("track", 420), ("length", 70)], flexible: "track")
         self.table = table
@@ -92,7 +100,7 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         filterField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let header = UI.row([titleLabel, countLabel])
         let search = UI.row([filterField, current])
-        let filters = UI.row([genrePopup, yearFromPopup, UI.label("–"), yearToPopup, unknownYearBox])
+        let filters = UI.row([genreButton, yearFromPopup, UI.label("–"), yearToPopup, unknownYearBox])
         let actions = UI.row([randomize, playFilteredButton, exportButton, newButton])
         let tools = UI.row([removeButton, upButton, downButton])
         let column = UI.column([search, filters, header, actions, manualHint, tools, scroll, emptyLabel])
@@ -133,23 +141,8 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     private func showFacets() {
         func t(_ key: String, _ params: [String: Any] = [:]) -> String { model.t(key, params) }
         let genres = Texts.facetGenres(facets, model.l10n)
-        genrePopup.removeAllItems()
-        genrePopup.addItem(withTitle: Texts.genresSummary(chosenGenres, genres, model.l10n))
-        let all = UI.menuItem(t("playlist.genres_all")) { [weak self] in
-            self?.chosenGenres = []
-            self?.filterChanged()
-        }
-        all.state = chosenGenres.isEmpty ? .on : .off
-        genrePopup.menu?.addItem(all)
-        genrePopup.menu?.addItem(.separator())
-        for genre in genres {
-            let key = genre.key
-            let item = UI.menuItem("\(genre.display) (\(L10n.formatCount(genre.count)))") { [weak self] in
-                self?.toggleGenre(key)
-            }
-            item.state = chosenGenres.contains(key) ? .on : .off
-            genrePopup.menu?.addItem(item)
-        }
+        genreButton.show(title: Texts.genresSummary(chosenGenres, genres, model.l10n))
+        genrePicker.update(genres, chosen: chosenGenres)
         let years = (facets?.years ?? []).map { $0.year }.sorted()
         for (popup, key) in [(yearFromPopup, "playlist.year_from"), (yearToPopup, "playlist.year_to")] {
             let was = popup.selectedItem?.representedObject as? Int
@@ -163,16 +156,16 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         }
     }
 
-    private func toggleGenre(_ key: String) {
-        if let index = chosenGenres.firstIndex(of: key) {
-            chosenGenres.remove(at: index)
-        } else {
-            chosenGenres.append(key)
-        }
-        filterChanged()
-    }
-
     @objc private func yearChosen() { filterChanged() }
+
+    /// For screenshots: the genre filter opened once the genres are read, two ticked.
+    func openGenreFilterForScreenshot() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            self.chosenGenres = Array((self.facets?.genres ?? []).prefix(2).map { $0.key })
+            self.filterChanged()
+            self.genrePicker.open(from: self.genreButton)
+        }
+    }
 
     private func clearFilters() {
         filterField.stringValue = ""

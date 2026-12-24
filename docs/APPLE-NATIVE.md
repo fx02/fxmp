@@ -258,7 +258,8 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 "Library saved.") at the bottom of the window for four seconds.
 
 - Genres: in sections as in the web UI (the known genres, then under
-  "Unsupported genres" the names from the tags and Unknown), filter, several
+  "Unsupported genres", a section header row that cannot be selected, the
+  names from the tags and Unknown), filter, several
   selected, Play selected, Add to playlist (mixes the selected genres into
   the playing playlist without stopping it), All (every genre), double-click
   plays one; a genre's context menu adds it to the playlist or merges it into
@@ -266,7 +267,9 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   every known genre while searching; not for Unknown); refresh / cancel the
   scan, with its progress and result.
 - Playlist: every entry (loaded 200 at a time as it scrolls into view), the
-  current one in bold, played ones grey, filters by text, genre (several),
+  current one in bold, played ones grey, filters by text, genre (several, in
+  a popover with a search field and a checkbox per genre that stays open while
+  genres are ticked, as the web UI's list),
   year range and unknown year, Play filtered (what the filters leave becomes
   the playlist, then the filters clear), New empty playlist (with the web UI's
   question), Randomize, Remove,
@@ -279,8 +282,8 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 - Artists: a search field (at most 300 artists listed, as in the web UI) over a
   tree of artists, their albums and the albums' tracks, each level read when it
   is opened and read again when the library changes (open rows stay open).
-  A double-click plays an album; the context menu, or "Add to playlist…" for
-  the selection, plays an album or adds an album, a track or several tracks
+  A double-click plays an album; an album row's + (as in the web UI), its
+  context menu, or "Add to playlist…" for the selection, plays an album or adds an album, a track or several tracks
   (Play next, Add to end), and copies a track's "Artist – Title".
 - Unreadable (the tab shows the count): each file's path, why, how often and
   when it failed, and whether it is skipped until the next refresh; Copy all,
@@ -329,6 +332,10 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   `ui/locales`, which the web UI does not use). About shows the version, the
   build (commit and date, written into `Info.plist` by the build script) and a
   link to the project page.
+- Space plays or pauses in the window and the mini player (an event monitor;
+  not while a text field, a button or a sheet has it). Picture and symbol
+  buttons (⏮ ⏯ ⏭, ban, mini player, ▲ ▼, an album's +) carry their tooltip as
+  their VoiceOver label.
 - The mini player (the web UI's `btn-mini`, "Mini player (only this bar) /
   full window"): the button next to Ban track swaps the window for a small
   one with only the now-playing bar: "Artist – Title (Year)" with the genre
@@ -378,28 +385,45 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 - Copy current song ("Artist – Title (Year)" on the clipboard): in the Player
   menu, the menu bar item and the player's context menu (which also bans the
   track).
-- The menu bar item shows the track and has play/pause, next, previous, copy
-  current song, show window and quit; media keys, Control Center and the Touch Bar work through
+- The menu bar item (the Tauri tray's ⏭ template icon, the track in its
+  tooltip) works as the Tauri tray: a click is Play/Pause once the
+  double-click window has passed (the system's double-click interval,
+  0.25–0.4 s), a double click is Next and never also pauses
+  (`TrayClicks` in `Sources/Logic/TrayMenu.swift`, ported from
+  `crates/app/src/tray_click.rs`), and a right click or a Control-click opens
+  the menu in the tray's order and words: the track, Pause/Resume, Previous,
+  Next, Ban track (at once, without a question, as the tray), Look up current
+  song, Copy current song, Genre (All, the 30 largest known genres, then the
+  last selection), Volume, Output (System default, every device, a saved one
+  that is not connected; read again each time the menu opens), Show window,
+  Quit and the version. Volume is not the tray's list of steps but a slider
+  in the menu (`VolumeMenuView`: "Volume" and the percentage over a
+  `StyledSlider` in the chosen slider style; the volume follows while it is
+  dragged, the menu stays open, and the menu is not rebuilt under it).
+  Media keys, Control Center and the Touch Bar work through
   `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter`. The log is
   `~/Library/Logs/hr.pvt.fxmp/fxmp.log`, the Tauri app's. SIGTERM
   quits like Cmd+Q (playlist and settings saved).
 
-Not carried over from the Tauri app on macOS: the menu bar icon's click to
-pause and double click to skip (the native item opens its menu), and that
-menu's Ban, Genre, Volume and Output entries; the portable `fxmp-data` folder.
+Not carried over from the Tauri app on macOS: the portable `fxmp-data` folder.
 Not done yet: the iOS app,
 the Metal visualization and distribution (signing, notarization) are the
 next steps (see "Order of work").
 Checked only by screenshots and through the core's API so far, not by
 clicking: the context menus (the track menu with "Look up on" and its sites
 was opened for screenshots with `FXMP_NATIVE_SHOW`), opening a lookup in the
-browser, the genre filter's pull-down, the merge dialog, the reset and clear
+browser, the genre filter's popover (shown for screenshots with
+`FXMP_NATIVE_SHOW=playlist-genres`), the merge dialog, the reset and clear
 questions, switching the mini player on and off by its buttons, dragging the
 styled sliders (their hover and pressed looks were drawn for screenshots with
 `FXMP_NATIVE_SLIDER_STATE`), choosing a slider style, a player look, the
 microphone mode or the lookup service in Settings, answering the microphone
 bar (shown for screenshots with a made-up `mic-ask` event; a real microphone
-was not used) and a click on the playing title. Not yet tried on a real
+was not used), a click on the playing title, the menu bar item's click,
+double click and right click (its menu was opened for screenshots with
+`FXMP_NATIVE_SHOW=tray-menu`; the click decision is unit-tested) and dragging
+its volume slider, ticking genres in the playlist's genre filter, an album's
++ and Space. Not yet tried on a real
 macOS 10.13 Mac.
 
 **Data during development.** A release build uses the installed app's data
@@ -417,7 +441,9 @@ or paused (the pause or the play symbol),
 `mic` and `mini-mic` — the player or the mini player with the microphone
 question open, `track-menu` and `lookup-menu` — the player's track menu or
 its "Look up on" sites opened, `settings-mic` — Settings at the microphone
-setting)
+setting, `playlist-genres` — the playlist's genre filter open with two
+genres ticked, `tray-menu` — the menu bar item's menu opened, in the look of
+`FXMP_NATIVE_APPEARANCE`)
 to open a view for a screenshot, `FXMP_NATIVE_APPEARANCE` (`light`, `dark`)
 and `FXMP_NATIVE_SLIDER_STATE` (`hover`, `pressed`: every styled slider drawn
 so). On a throwaway data folder no window size or place is remembered. A

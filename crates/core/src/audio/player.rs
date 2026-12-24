@@ -558,9 +558,31 @@ impl Engine {
         (secs * self.rate as f32) as u64
     }
 
+    /// The crossfade between the current and the next track: the set length, but
+    /// at most half of either track, so a track shorter than the crossfade is not
+    /// faded out from its start (nor faded in over all of it).
     fn crossfade_frames(&self) -> u64 {
-        self.crossfade_secs
-            .map_or(0, |s| s as u64 * self.rate as u64)
+        let set = self
+            .crossfade_secs
+            .map_or(0, |s| s as u64 * self.rate as u64);
+        [self.cur.as_ref(), self.next.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|deck| self.track_frames(deck))
+            .fold(set, |cf, len| cf.min(len / 2))
+    }
+
+    /// A deck's whole track in frames: from its duration, else once it is decoded
+    /// to the end; `None` while unknown.
+    fn track_frames(&self, deck: &Deck) -> Option<u64> {
+        let s = deck.status();
+        match s.duration_ms {
+            Some(ms) => Some(ms * self.rate as u64 / 1000),
+            None if s.done && s.decoded_any => {
+                Some(s.start_ms * self.rate as u64 / 1000 + deck.played + s.buffered as u64)
+            }
+            None => None,
+        }
     }
 
     // --- state transitions -------------------------------------------------------------

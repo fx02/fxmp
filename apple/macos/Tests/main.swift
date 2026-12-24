@@ -385,6 +385,46 @@ expectTrue(pillHalf.knob == nil && pillHalf.fillEnd == 35 && pillHalf.track.heig
 expectTrue(SliderLayout.fraction(atX: 60, pill, minX: 10, width: 100) == 0.5, "pill: the pointer is the value")
 expectTrue(SliderMetrics.of(.classic, .seek).height < pill.height, "pill: the volume is the tallest")
 
+// The menu bar item (src-tauri/src/tray.rs, crates/app/src/tray_click.rs)
+var clicks = TrayClicks(window: 0.3)
+if case let .wait(single) = clicks.click(at: 10) {
+    expectTrue(!clicks.due(single, at: 10.1), "tray: no pause before the window ends")
+    expectTrue(clicks.due(single, at: 10.3), "tray: one click pauses once the window passed")
+    expectTrue(!clicks.due(single, at: 11), "tray: the pause only once")
+} else { expectTrue(false, "tray: a first click waits") }
+if case let .wait(first) = clicks.click(at: 20) {
+    expectTrue(clicks.click(at: 20.15) == .double, "tray: a second quick click skips")
+    expectTrue(!clicks.due(first, at: 20.3), "tray: a double click never also pauses")
+    if case let .wait(third) = clicks.click(at: 20.2) {
+        expectTrue(third != first && !clicks.due(third, at: 20.4) && clicks.due(third, at: 20.5),
+                   "tray: a third click starts again, with its own window")
+    } else { expectTrue(false, "tray: the third click waits") }
+} else { expectTrue(false, "tray: a first click waits") }
+if case .wait = clicks.click(at: 30), case .wait = clicks.click(at: 30.5) {
+    expectTrue(true, "tray: two slow clicks are two pauses")
+} else { expectTrue(false, "tray: two slow clicks are two pauses") }
+expectTrue(TrayClicks.clampWindow(nil) == 0.4 && TrayClicks.clampWindow(0.1) == 0.25 &&
+           TrayClicks.clampWindow(5) == 0.4 && TrayClicks.clampWindow(0.3) == 0.3, "tray: the window is clamped")
+
+let trayGenres = (0..<35).map { Genre(key: "g\($0)", display: "G\($0)", count: 100 - $0) } +
+    [Genre(key: "_tag:x", display: "X", count: 500), Genre(key: unknownGenreKey, display: "", count: 1)]
+let genreMenu = TrayMenu.genreEntries(trayGenres, lastSelection: ["g33", "_tag:x"], en)
+expect(genreMenu.prefix(3).map { $0.title }.joined(separator: ","), "All,G0,G1", "tray: All, then by count")
+expect(genreMenu.suffix(2).map { $0.value }.joined(separator: ","), "g33,_tag:x", "tray: the last selection after the top 30")
+expectTrue(genreMenu.count == 1 + 30 + 2, "tray: 30 genres besides All and the last selection")
+expect(TrayMenu.genreEntries([Genre(key: unknownGenreKey, display: "", count: 3)], lastSelection: [], hr)[1].title,
+       hr.t("genres.unknown"), "tray: Unknown in the app's language")
+let outputs = TrayMenu.outputEntries(["Speakers"], current: "Headset", en)
+expect(outputs.map { "\($0.value)\($0.checked ? "*" : "")" }.joined(separator: ","), ",Speakers,Headset*",
+       "tray: default, devices, the saved one not connected, checked")
+expectTrue(TrayMenu.outputEntries([], current: nil, en)[0].checked, "tray: the system default checked")
+expect(TrayMenu.trackLabel(artist: nil, title: nil, year: nil, en), "Nothing playing", "tray: nothing playing")
+let longLabel = TrayMenu.trackLabel(artist: String(repeating: "a", count: 50), title: String(repeating: "b", count: 50),
+                                    year: 1991, en)
+expectTrue(longLabel.count == 60 && longLabel.hasSuffix("… (1991)"), "tray: a long label is shortened before the year")
+expect(TrayMenu.versionText(version: "0.2.0", commit: "abc1234", date: "2026-12-24"), "fxmp 0.2.0 (abc1234, 2026-12-24)",
+       "tray: the version line")
+
 if failures > 0 {
     print("\(failures) FAILED")
     exit(1)

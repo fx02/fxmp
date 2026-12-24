@@ -278,6 +278,8 @@ struct AppSettings: Decodable {
     let micApps: String?
     /// The default lookup site's id, or `none`.
     let lookupService: String?
+    /// The genres played last (the menu bar item's "Genre" lists them).
+    let lastSelection: [String]?
 }
 
 /// A lookup site (`LookupServiceInfo`).

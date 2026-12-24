@@ -126,6 +126,7 @@ final class PlayerView: NSView, NSMenuDelegate {
         titleLabel.toolTip = model.lookupOff ? nil : t("player.lookup_hint", ["service": model.lookupServiceName])
         SkinPaint.retitle(playButton, np.paused ? "▶" : "⏸")
         playButton.toolTip = np.paused ? t("player.resume") : t("player.pause")
+        playButton.setAccessibilityLabel(playButton.toolTip)
     }
 
     /// Settings → Player look: the bar's colours (Classic: the window's).

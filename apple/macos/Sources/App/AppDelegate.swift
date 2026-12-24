@@ -54,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sink = Sink()
     private var termSource: DispatchSourceSignal?
     private var instanceLock: InstanceLock?
+    private var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quitOnTerminateSignal()
@@ -80,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model = model
             sink.model = model
             buildMenu(model)
+            watchSpaceKey(model)
             let window = MainWindowController(model: model, mini: settings["mini"] as? Bool ?? false)
             mainWindow = window
             statusItem = StatusItemController(model: model) { [weak self] in self?.mainWindow?.show() }
@@ -96,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             #if DEBUG
             // For screenshots: FXMP_NATIVE_APPEARANCE=light|dark, and FXMP_NATIVE_SHOW=genres|playlist|
             // playlist-all|artists|artists-open|unreadable|settings|settings-end|editor|local|about|
-            // player|mini|mini-empty|playing|mini-playing|paused|mini-paused|mic|mini-mic|track-menu|lookup-menu|settings-mic.
+            // player|mini|mini-empty|playing|mini-playing|paused|mini-paused|mic|mini-mic|track-menu|lookup-menu|settings-mic|tray-menu|playlist-genres.
             let environment = ProcessInfo.processInfo.environment
             if #available(macOS 10.14, *), let look = environment["FXMP_NATIVE_APPEARANCE"] {
                 NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
@@ -125,7 +127,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let lookUp = environment["FXMP_NATIVE_SHOW"] == "lookup-menu"
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { window.popUpTrackMenu(lookUp: lookUp) }
             case "settings-mic"?: window.showSettingsMicrophone()
+            case "tray-menu"?:
+                showPausedTrack(model)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.statusItem?.openMenu() }
             case "playlist"?: window.selectTab(.playlist)
+            case "playlist-genres"?: window.showPlaylistGenres()
             case "artists"?: window.selectTab(.artists)
             case "artists-open"?: window.showArtistsOpened()
             case "playlist-all"?:
@@ -144,6 +150,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             UI.showError(AppModel.message(error))
             NSApp.terminate(nil)
+        }
+    }
+
+    /// Space plays or pauses in fxmp's windows, as in other players, unless a text
+    /// field, a button or a menu takes it.
+    private func watchSpaceKey(_ model: AppModel) {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 49,
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  let window = event.window, window.attachedSheet == nil,
+                  window.isKind(of: NSPanel.self) == false else { return event }
+            let responder = window.firstResponder
+            if responder is NSText || responder is NSButton || responder is NSTextField { return event }
+            model.togglePause()
+            return nil
         }
     }
 
