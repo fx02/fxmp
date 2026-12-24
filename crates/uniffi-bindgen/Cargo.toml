@@ -1,0 +1,15 @@
+[package]
+name = "uniffi-bindgen"
+version = "0.2.0"
+edition = "2021"
+publish = false
+
+# The UniFFI binding generator at the workspace's UniFFI version, run by
+# scripts/build-apple-core.sh. A crate of its own, so the bindgen code never
+# ends up in fxmp-apple's static library.
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/main.rs"
+
+[dependencies]
+uniffi = { version = "0.33", features = ["cli"] }

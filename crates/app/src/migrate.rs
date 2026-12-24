@@ -583,17 +583,6 @@ pub fn message_language(new_config_dir: &Path, old_dir: Option<&Path>) -> String
         .unwrap_or_else(|| "en".into())
 }
 
-/// Tells the user that the copy failed and how to get it to work (a message box
-/// that does not block the start).
-pub fn tell_failed(app: &tauri::AppHandle, language: &str) {
-    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-    app.dialog()
-        .message(crate::i18n::tr(language, "migrate.failed"))
-        .title("fxmp")
-        .kind(MessageDialogKind::Warning)
-        .show(|_| {});
-}
-
 /// Removes the old app's login item (a LaunchAgent named after it on macOS, a
 /// `Run` value on Windows), so it does not start beside fxmp; fxmp's own is set
 /// from the copied `autostart` setting. Nothing to do if there is none.

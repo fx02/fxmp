@@ -1,8 +1,9 @@
 # fxmp — fx music player
 
 A music player that plays your collection straight from a network share
-(SMB) or a local folder, shuffled by genre. For macOS and Windows, with a test
-build for Android. Plays MP3, FLAC and OGG Vorbis.
+(SMB) or a local folder, shuffled by genre. A native app for macOS (10.13 High
+Sierra and later, Apple Silicon and Intel), an app for Windows and a test build
+for Android. Plays MP3, FLAC and OGG Vorbis.
 
 <img src="docs/screenshots/main.png" alt="fxmp main window: now playing, transport controls and the genre list" width="420">
 
@@ -26,15 +27,16 @@ build for Android. Plays MP3, FLAC and OGG Vorbis.
   playlist and the position survive a restart.
 - **Look tracks up** on Last.fm, MusicBrainz, Discogs, Wikipedia, YouTube or
   Genius with a right click, or copy "Artist – Title (Year)".
-- **Lives in the menu bar / tray**: one click pauses, a double click skips;
-  volume and output device from the menu; media keys, Now Playing, optional
-  notifications, start at login, and a mini player.
+- **Lives in the menu bar / tray**: play, pause, skip and look up the current
+  song from its menu (on Windows one click pauses, a double click skips);
+  media keys, Now Playing, optional notifications, start at login, and a mini
+  player.
 - **Steps aside for calls**: while an app uses the microphone, the music is
   lowered or paused (or it asks), and comes back afterwards.
 - **Unreadable files** are listed with the reason, never with a password, and
   can be retried; tracks you never want to hear again can be banned.
-- **Portable**: put a data folder next to the app (e.g. on a USB stick) and it
-  carries its own settings and library.
+- **Portable** (Windows): put a data folder next to the app (e.g. on a USB
+  stick) and it carries its own settings and library.
 - **On the phone**: the Android build plays with the screen off, with the
   controls in the notification.
 - **Private**: passwords stay in the macOS Keychain, the Windows Credential

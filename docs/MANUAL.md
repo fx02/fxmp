@@ -6,7 +6,11 @@ fxmp plays MP3, FLAC and OGG Vorbis files.
 
 ## Installation
 
-### macOS 12+ (Apple Silicon and Intel)
+### macOS 10.13+ (Apple Silicon and Intel)
+From version 0.2.0 fxmp for macOS is a native app (Swift and AppKit, no web
+view), which runs on macOS 10.13 High Sierra and later; the Windows and Android
+apps stay as they are.
+
 1. Download the `.dmg` (`fxmp_<version>_universal.dmg`), open it and
    drag the app into `Applications`.
 2. The app is neither signed nor notarized, so macOS blocks it on first launch.
@@ -17,7 +21,16 @@ fxmp plays MP3, FLAC and OGG Vorbis files.
    ```
 
 3. Start the app. Its icon (a white play triangle over "fxmp") appears in the
-   Dock, and the ⏭ glyph in the menu bar.
+   Dock, and ♫ in the menu bar.
+
+**Updating from 0.1.x (the earlier app):** quit fxmp (Cmd+Q, or Quit in its
+menu bar menu), then drag the new app over the old one in `Applications`. The
+new app continues where the old one was: the same settings, libraries,
+playlist, bans and log (see the table below), the passwords in the keychain,
+start at login as it was set, and the slider style and player look. macOS asks
+once whether the new app may read each password from the keychain (choose
+**Always Allow**), and may ask again for the local network. Going back to 0.1.x
+works the same way, by dragging the old app over the new one.
 
 ### Windows 10 and 11
 
@@ -48,8 +61,10 @@ Settings, About), and the phone's Back button returns to the player.
 | Settings (`settings.json`) | `~/Library/Application Support/hr.pvt.fxmp/` | `%APPDATA%\hr.pvt.fxmp\` |
 | Library, playlist, bans, play history (`catalog.db`, with `catalog.db-wal`/`-shm`) | the same folder | the same folder |
 | Passwords | keychain, service `fxmp` | Credential Manager (Windows credentials), service `fxmp` |
-| Window cache (WebView) | `~/Library/WebKit/hr.pvt.fxmp/`, `~/Library/Caches/hr.pvt.fxmp/` | `%LOCALAPPDATA%\hr.pvt.fxmp\` |
+| Slider style and player look | `look.json` in the settings folder | the window cache below |
+| Window cache (WebView) | none (0.1.x used `~/Library/WebKit/hr.pvt.fxmp/` and `~/Library/Caches/hr.pvt.fxmp/`; the look is read from there once, then they can be deleted) | `%LOCALAPPDATA%\hr.pvt.fxmp\` |
 | Log (`fxmp.log`, the previous one `fxmp.old.log`; a new file every 2 MB, so at most about 4 MB) | `~/Library/Logs/hr.pvt.fxmp/` (also in Console.app → Log Reports) | `%LOCALAPPDATA%\hr.pvt.fxmp\logs\` |
+| Start at login | `~/Library/LaunchAgents/fxmp.plist` | the registry's Run key |
 
 The log has no passwords. For more detail start the app with `RUST_LOG=debug`
 (macOS, from Terminal: `RUST_LOG=debug /Applications/fxmp.app/Contents/MacOS/fxmp`;
@@ -57,26 +72,45 @@ the log then also shows in the Terminal).
 
 ### Portable mode
 
+Windows only (the macOS app always uses the folders above).
 Put a folder named `fxmp-data` beside the app and fxmp keeps its settings,
 library, playlist and log there instead of in the folders above: beside
-`fxmp.exe` on Windows (the `fxmp_…_portable.zip` build comes with it, and the
+`fxmp.exe` (the `fxmp_…_portable.zip` build comes with it, and the
 `…-setup.exe` installer offers it at the end: answer **Yes** to "Portable
-installation?", after picking the folder, e.g. on a USB stick), beside
-`fxmp.app` on macOS. A copy on a USB stick or in any folder then carries its own
-data, and the catalog works on any computer that reaches the same shares.
+installation?", after picking the folder, e.g. on a USB stick). A copy on a USB
+stick or in any folder then carries its own data, and the catalog works on any
+computer that reaches the same shares.
 
-- Passwords stay in each computer's keychain / Credential Manager: on a new
-  computer, enter them once in Settings. They are never written to the folder.
+- Passwords stay in each computer's Credential Manager: on a new computer,
+  enter them once in Settings. They are never written to the folder.
 - The window cache (WebView) still goes to the system folder in the table above.
 - "Start at login" registers the copy where it is now; turn it off before moving
   the copy.
-- macOS: a downloaded app run straight from the disk image or the Downloads
-  folder may run from a hidden random location (App Translocation) and not see
-  the folder: move `fxmp.app` beside `fxmp-data` first.
 - Delete or rename `fxmp-data` to go back to the normal folders.
 
-A debug build with `SMP_DATA_DIR` keeps everything in that folder instead (see
+A debug build with `SMP_DATA_DIR` (the macOS app: `FXMP_NATIVE_DATA_DIR`)
+keeps everything in that folder instead (see
 [DEVELOPMENT.md](DEVELOPMENT.md#live-tests-and-testing)).
+
+### The macOS app
+
+The guide below describes the app's window as the Windows and Android apps
+show it; the macOS app has the same views (Genres, Playlist, Artists,
+Unreadable, Settings in tabs below the player) and settings, with these
+differences:
+
+- **Menu bar item** (♫, the track in its tooltip): a click opens its menu: the
+  current track, Pause/Resume, Next, Previous, Look up current song, Copy
+  current song, Show window and Quit. It has no click-to-pause or
+  double-click-to-skip, and no Ban, Genre, Volume or Output entries (those
+  are in the window).
+- **About** is in the app menu (fxmp → About fxmp), with the version, the
+  build and the link to the source; **Settings…** (Cmd+,) opens the Settings
+  tab. The Player menu has Pause/Resume (Cmd+P), Next (Cmd+→), Previous
+  (Cmd+←), Look up current song, Copy current song and the tabs (Cmd+1 to 4).
+- Only one fxmp runs: starting it again brings the running one forward.
+- Settings → General has the slider style and the player look (the other
+  apps: Settings → Playback), kept in `look.json`.
 
 ## First setup
 
@@ -325,7 +359,8 @@ server's address), an **On** switch and (except the main one) **Remove**:
 - **Notifications** (if turned on) show "Artist – Title" and the year, with no
   picture. macOS always draws the app's icon on a notification; an app cannot
   remove it.
-- Menu bar icon:
+- Tray icon (Windows; the macOS app's menu bar item: see
+  [The macOS app](#the-macos-app)):
   - **one left click = pause/resume**, **double click = next track** (a double
     click never also pauses). To tell the two apart, the pause waits for the
     double-click time to pass: the system double-click interval, max 0.4 s

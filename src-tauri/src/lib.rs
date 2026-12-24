@@ -2,32 +2,21 @@ mod about;
 #[cfg(desktop)]
 mod autostart;
 mod commands;
-mod connection;
-mod credentials;
-mod devdata;
-mod i18n;
-mod logfile;
 mod lookup;
 #[cfg(desktop)]
 mod media;
 mod mic;
-mod migrate;
 #[cfg(mobile)]
 mod mobile;
 #[cfg(mobile)]
 use mobile::{autostart, media, tray};
-mod playlist;
-mod portable;
-mod provider;
-mod rate_restore;
-mod settings;
 mod state;
 #[cfg(desktop)]
 mod tray;
-#[cfg(desktop)]
-mod tray_click;
-mod writer;
 
+#[cfg(desktop)]
+use fxmp_app::tray_click;
+use fxmp_app::{connection, devdata, i18n, logfile, playlist, portable, settings};
 use tauri::Manager;
 #[cfg(desktop)]
 use tauri::WindowEvent;
@@ -86,12 +75,12 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Regular);
             let handle = app.handle();
-            state::AppState::init(handle)?;
+            state::init(handle)?;
             tray::init(handle)?;
             media::init(handle);
-            mic::start(handle);
-            rate_restore::start(handle);
-            let st = handle.state::<state::AppState>();
+            mic::start(handle.state::<state::Shared>().inner().clone());
+            fxmp_app::rate_restore::start(handle.state::<state::Shared>().inner().clone());
+            let st = handle.state::<state::Shared>();
             let settings = st.settings.get();
             if let Err(e) = autostart::apply(handle, settings.autostart, true) {
                 log::warn!("start at login: {e}");
@@ -115,7 +104,7 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let to_tray = app
-                    .try_state::<state::AppState>()
+                    .try_state::<state::Shared>()
                     .is_none_or(|st| st.settings.get().close_to_tray);
                 api.prevent_close();
                 if to_tray {
@@ -204,7 +193,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
-                if let Some(st) = app.try_state::<state::AppState>() {
+                if let Some(st) = app.try_state::<state::Shared>() {
                     st.save_playlist_now();
                     if let Err(e) = st.settings.flush() {
                         log::warn!("cannot save settings on exit: {e}");

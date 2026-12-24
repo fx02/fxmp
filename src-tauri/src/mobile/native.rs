@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
 use tauri::{Manager, Wry};
 
-use crate::credentials::CredentialStore;
+use fxmp_app::credentials::CredentialStore;
 
 /// The Kotlin plugin, registered before the app's state is built.
 pub struct Native(pub PluginHandle<Wry>);

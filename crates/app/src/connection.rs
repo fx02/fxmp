@@ -676,7 +676,7 @@ impl CheckSlot {
     ) -> Option<Receiver<Probe>> {
         let (tx, rx) = std::sync::mpsc::channel();
         {
-            let mut waiting = crate::state::lock(&self.waiting);
+            let mut waiting = crate::lock(&self.waiting);
             if let Some(list) = waiting.as_mut() {
                 list.push(tx);
                 return Some(rx);
@@ -688,7 +688,7 @@ impl CheckSlot {
             .name("library-check".into())
             .spawn(move || {
                 let status = probe();
-                let list = crate::state::lock(&slot.waiting).take().unwrap_or_default();
+                let list = crate::lock(&slot.waiting).take().unwrap_or_default();
                 for tx in list {
                     let _ = tx.send(status.clone());
                 }
@@ -697,7 +697,7 @@ impl CheckSlot {
             Ok(_) => Some(rx),
             Err(e) => {
                 log::warn!("cannot start a library check: {e}");
-                crate::state::lock(&self.waiting).take();
+                crate::lock(&self.waiting).take();
                 None
             }
         }
@@ -1451,7 +1451,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::copy(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../crates/core/tests/fixtures/tone.mp3"),
+                .join("../core/tests/fixtures/tone.mp3"),
             dir.path().join("a.mp3"),
         )
         .unwrap();
@@ -1739,7 +1739,7 @@ mod tests {
     /// Settings and a credential store from `.env.test` (primary `SMB_TEST_*`,
     /// secondary `SMB_TEST2_*`, blank values fall back to the primary's).
     fn live_settings() -> (Settings, MemoryStore) {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.env.test");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.env.test");
         let text = std::fs::read_to_string(path).expect(".env.test missing");
         let env: std::collections::HashMap<String, String> = text
             .lines()

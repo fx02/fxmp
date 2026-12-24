@@ -7,8 +7,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::i18n;
 
-/// The project page; the only non-lookup URL the app opens.
-pub const PROJECT_URL: &str = "https://github.com/fx02/fxmp";
+pub use fxmp_app::lookup::PROJECT_URL;
 /// Short commit hash, or "unknown" when built without git.
 pub const COMMIT: &str = env!("SMP_GIT_HASH");
 /// UTC build date, `YYYY-MM-DD`.

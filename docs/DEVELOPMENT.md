@@ -6,11 +6,41 @@ Building, tests and internals. Design: [specs/2026-10-24-smb-music-player-design
 
 ### macOS
 
-`cargo tauri build --target universal-apple-darwin`
-(`rustup target add aarch64-apple-darwin x86_64-apple-darwin`); the `.dmg` ends
-up in `target/universal-apple-darwin/release/bundle/dmg/`. The Rust version is
-pinned in `rust-toolchain.toml`. The icons are generated with
+From 0.2.0 the macOS app is the native one in `apple/macos` (Swift, AppKit,
+macOS 10.13+) over the Rust core; the Tauri app is built for Windows and
+Android only. Needs Xcode and
+`rustup target add aarch64-apple-darwin x86_64-apple-darwin`; the Rust version
+is pinned in `rust-toolchain.toml`.
+
+```sh
+scripts/package-macos.sh     # core + app + apple/build/dmg/fxmp_<version>_universal.dmg
+scripts/build-macos-native.sh --debug   # a debug build in apple/build/fxmp.app
+apple/macos/Tests/run.sh     # the app's Swift logic
+apple/CoreSmokeTest/run.sh   # the core from Swift (after a core build)
+```
+
+`scripts/package-macos.sh` builds the core (`scripts/build-apple-core.sh`:
+`apple/build/FxmpCore.xcframework` and the Swift bindings in
+`apple/Generated/`, both ignored by git), the universal app (ad-hoc signed,
+identifier `hr.pvt.fxmp`) and the disk image (`hdiutil`: `fxmp.app`, an
+`Applications` link, the app icon as volume icon), and checks the image. The
+version is the one in `src-tauri/tauri.conf.json`. Details:
+[APPLE-NATIVE.md](APPLE-NATIVE.md). The icons are generated with
 `src-tauri/icons/gen_app_icon.py` + `cargo tauri icon`.
+
+A release build of the macOS app uses the installed app's data (the same
+folders, keychain service and login item as the 0.1.x Tauri app, see the
+[manual](MANUAL.md#where-the-app-keeps-its-data)); do not start one on a Mac
+whose real fxmp data you want to keep apart. A debug build (`--debug`, bundle
+id `hr.pvt.fxmp.dev`) never touches it: it keeps everything in
+`~/Library/Application Support/hr.pvt.fxmp.dev` with the keychain service
+`fxmp-dev`, or in the folder `FXMP_NATIVE_DATA_DIR` names with the keychain
+service `FXMP_NATIVE_KEYCHAIN_SERVICE`:
+
+```sh
+open -n --env FXMP_NATIVE_DATA_DIR=$(mktemp -d) \
+    --env FXMP_NATIVE_KEYCHAIN_SERVICE=fxmp-try apple/build/fxmp.app
+```
 
 ### Android
 
@@ -26,15 +56,15 @@ error and status texts), live in `ui/locales/<code>.json`: flat `"area.name"`
 keys, `{name}` placeholders, and plural texts as an object with one entry per
 plural category of the language (`one`/`other` in English; `one`/`few`/`other`
 in Croatian). English (`en.json`) is the fallback for any missing key. The
-backend compiles the same files in (`src-tauri/src/i18n.rs`) and hands them to
+backend compiles the same files in (`crates/app/src/i18n.rs`) and hands them to
 the window, so each text exists once.
 
 To add a language, e.g. German (`de`):
 
 1. Copy `ui/locales/en.json` to `ui/locales/de.json` and translate every value;
    set `"language.name"` to the language's own name ("Deutsch").
-2. Add `("de", include_str!("../../ui/locales/de.json"))` to `LOCALES` in
-   `src-tauri/src/i18n.rs`.
+2. Add `("de", include_str!("../../../ui/locales/de.json"))` to `LOCALES` in
+   `crates/app/src/i18n.rs`.
 3. Add the language's plural rule to `PLURAL_RULES` and its categories to
    `PLURAL_CATEGORIES` in `ui/lib.mjs`.
 4. Run `node --test ui/*.test.mjs`: it checks that the new file has exactly the
@@ -75,8 +105,8 @@ so the migration can be tried on copies:
 SMP_DATA_DIR=$(mktemp -d) SMP_MIGRATE_FROM=/path/to/a/copy cargo run -p fxmp
 ```
 CI (`.github/workflows/build.yml`, on push to `main` and `feat/**` branches,
-and manually) runs the tests and builds the macOS `.dmg` and the Windows
-`.msi`/`.exe` as artifacts. Every action is pinned by commit SHA. The Windows
+and manually) runs the tests and builds the native macOS app's `.dmg`
+(`scripts/package-macos.sh`) and the Windows `.msi`/`.exe` as artifacts. Every action is pinned by commit SHA. The Windows
 job may fail without failing the run until its first green build.
 
 ## SMB client

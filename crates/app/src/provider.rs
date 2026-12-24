@@ -15,8 +15,8 @@ use fxmp_core::failure::{FailCode, Failure};
 use fxmp_core::source::Which;
 use fxmp_core::{LibraryId, TrackId};
 
+use crate::lock;
 use crate::playlist::{Selection, SharedPlaylist, RESUME_RETRIES};
-use crate::state::lock;
 use crate::writer::CatalogWriter;
 
 /// Tracks banned while the app runs, so a running shuffle stops handing them out.

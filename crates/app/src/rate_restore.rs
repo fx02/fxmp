@@ -148,36 +148,34 @@ static SENDER: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Stri
 pub fn device_opened(device: &str) {
     #[cfg(target_os = "macos")]
     if let Some(tx) = SENDER.get() {
-        let _ = crate::state::lock(tx).send(device.to_owned());
+        let _ = crate::lock(tx).send(device.to_owned());
     }
     #[cfg(not(target_os = "macos"))]
     let _ = device;
 }
 
 /// Watches fxmp's output device for the app's lifetime (macOS; elsewhere nothing).
-pub fn start(app: &tauri::AppHandle) {
+pub fn start(st: std::sync::Arc<crate::state::AppState>) {
     #[cfg(target_os = "macos")]
     {
         let (tx, rx) = std::sync::mpsc::channel();
         if SENDER.set(std::sync::Mutex::new(tx)).is_err() {
             return;
         }
-        let app = app.clone();
         let spawned = std::thread::Builder::new()
             .name("rate-restore".into())
-            .spawn(move || watch(&app, &rx));
+            .spawn(move || watch(&st, &rx));
         if let Err(e) = spawned {
             log::warn!("cannot watch the output sample rate: {e}");
         }
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = app;
+    let _ = st;
 }
 
 #[cfg(target_os = "macos")]
-fn watch(app: &tauri::AppHandle, rx: &std::sync::mpsc::Receiver<String>) {
+fn watch(st: &crate::state::AppState, rx: &std::sync::mpsc::Receiver<String>) {
     use std::sync::mpsc::RecvTimeoutError;
-    use tauri::Manager;
 
     let mut restorer = Restorer::default();
     loop {
@@ -212,11 +210,7 @@ fn watch(app: &tauri::AppHandle, rx: &std::sync::mpsc::Receiver<String>) {
                 }
             }
             Err(RecvTimeoutError::Timeout) => {
-                let enabled = app
-                    .state::<crate::state::AppState>()
-                    .settings
-                    .get()
-                    .restore_rate;
+                let enabled = st.settings.get().restore_rate;
                 let recording = if enabled {
                     crate::mic::recording_anywhere()
                 } else {
@@ -540,7 +534,7 @@ mod tests {
 /// Against a real device (macOS): lists the output devices; with
 /// `FXMP_RATE_TEST_DEVICE=<name>` sets that device to 8 kHz, lets the restore put
 /// it back and leaves it at the rate it had. Use a device nobody plays through.
-/// `cargo test -p fxmp live_rate_restore -- --ignored --nocapture`
+/// `cargo test -p fxmp-app live_rate_restore -- --ignored --nocapture`
 #[cfg(all(test, target_os = "macos"))]
 mod live {
     use super::*;
