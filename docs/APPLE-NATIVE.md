@@ -258,7 +258,8 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 "Library saved.") at the bottom of the window for four seconds.
 
 - Genres: in sections as in the web UI (the known genres, then under
-  "Unsupported genres" the names from the tags and Unknown), filter, several
+  "Unsupported genres", a section header row that cannot be selected, the
+  names from the tags and Unknown), filter, several
   selected, Play selected, Add to playlist (mixes the selected genres into
   the playing playlist without stopping it), All (every genre), double-click
   plays one; a genre's context menu adds it to the playlist or merges it into

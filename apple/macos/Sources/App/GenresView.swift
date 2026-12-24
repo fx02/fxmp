@@ -47,6 +47,9 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
         let (scroll, table) = UI.table(columns: [("name", 360), ("count", 80)], flexible: "name")
         self.table = table
         table.allowsMultipleSelection = true
+        table.floatsGroupRows = false
+        // The full-width style of macOS 11 and later puts a gap above every group row.
+        if #available(macOS 11.0, *) { table.style = .plain }
         table.dataSource = self
         table.delegate = self
         table.target = self
@@ -162,11 +165,22 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
         rows[row].genre != nil
     }
 
+    /// "Unsupported genres" is a section header across the row, never selected.
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        rows[row].genre == nil
+    }
+
+    /// A group row is much taller on macOS 11 and later: as tall as a genre here.
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        tableView.rowHeight
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let genre = rows[row].genre else {
-            // The heading spans the name column only; the count column stays empty.
-            guard tableColumn?.identifier.rawValue != "count", case let .heading(text) = rows[row] else { return nil }
-            return UI.cell(tableView, "heading", text, bold: true, color: .secondaryLabelColor)
+            guard case let .heading(text) = rows[row] else { return nil }
+            let view = UI.cell(tableView, "heading", text, bold: true, color: .secondaryLabelColor)
+            view.textField?.font = NSFont.boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+            return view
         }
         if tableColumn?.identifier.rawValue == "count" {
             return UI.cell(tableView, "count", L10n.formatCount(genre.count), color: .secondaryLabelColor, alignRight: true)
