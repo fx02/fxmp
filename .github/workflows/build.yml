@@ -16,6 +16,8 @@ env:
   TAURI_CLI_VERSION: "2.12.4"
 
 jobs:
+  # The native macOS app (Swift, AppKit) over the Rust core; the Tauri app is
+  # built for Windows and Android only.
   macos:
     runs-on: macos-latest
     steps:
@@ -30,20 +32,26 @@ jobs:
         run: cargo test -p fxmp-core
       - name: App logic tests
         run: cargo test -p fxmp-app
-      - name: App tests
+      - name: Swift interface tests
+        run: cargo test -p fxmp-apple
+      - name: Tauri app tests (its logic still ships on Windows and Android)
         run: cargo test -p fxmp
-      - name: Install tauri CLI
-        run: cargo install tauri-cli --version ${{ env.TAURI_CLI_VERSION }} --locked
-      - name: UI tests
+      - name: UI tests (the web UI of the Windows and Android apps)
         run: node --test ui/*.test.mjs
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
-        with:
-          tauriScript: cargo tauri
-          args: --target universal-apple-darwin
+      - name: Native app logic tests
+        run: apple/macos/Tests/run.sh
+      # Builds the core (both architectures, macOS 10.13), the UniFFI bindings,
+      # the app, and the disk image, which it checks (identifier, architectures,
+      # minimum macOS, version).
+      - name: Build the app and its disk image
+        run: scripts/package-macos.sh
+      # arm64 and x86_64 (the latter under Rosetta) against the core just built.
+      - name: Core smoke test
+        run: apple/CoreSmokeTest/run.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: fxmp-macos-dmg
-          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          path: apple/build/dmg/*.dmg
           if-no-files-found: error
 
   windows:
