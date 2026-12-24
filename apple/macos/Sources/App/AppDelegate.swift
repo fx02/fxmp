@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model = model
             sink.model = model
             buildMenu(model)
-            watchSpaceKey(model)
+            watchKeys(model)
             let window = MainWindowController(model: model, mini: settings["mini"] as? Bool ?? false)
             mainWindow = window
             statusItem = StatusItemController(model: model) { [weak self] in self?.mainWindow?.show() }
@@ -164,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "about"?: showAbout()
             default: break
             }
+            if let keys = environment["FXMP_NATIVE_KEYS"] { type(keys.components(separatedBy: " "), into: window) }
             #endif
         } catch {
             UI.showError(AppModel.message(error))
@@ -182,8 +183,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Space plays or pauses in fxmp's windows, as in other players, unless a text
     /// field, a button or a menu takes it.
-    private func watchSpaceKey(_ model: AppModel) {
+    ///
+    /// Cmd-Left and Cmd-Right move the cursor while a text is edited; the menu's
+    /// Previous and Next would take them first.
+    private func watchKeys(_ model: AppModel) {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if [123, 124].contains(event.keyCode),
+               event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+               let text = event.window?.firstResponder as? NSText, text.isEditable {
+                text.keyDown(with: event)
+                return nil
+            }
             guard event.keyCode == 49,
                   event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
                   let window = event.window, window.attachedSheet == nil,
@@ -196,6 +206,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
+    /// FXMP_NATIVE_KEYS="cmd+f abc cmd+left return": sends the keys to the window one
+    /// after the other (words are typed) and logs where the cursor and the selection are.
+    private func type(_ keys: [String], into controller: MainWindowController) {
+        let codes: [String: (UInt16, String)] = [
+            "return": (36, "\r"), "delete": (51, "\u{7f}"), "left": (123, "\u{f702}"), "right": (124, "\u{f703}"),
+            "down": (125, "\u{f701}"), "tab": (48, "\t"), "space": (49, " "),
+        ]
+        func send(_ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags) {
+            guard let window = controller.window, let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
+                isARepeat: false, keyCode: code) else { return }
+            NSApp.postEvent(event, atStart: false)
+        }
+        var left = keys
+        Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { timer in
+            let responder = controller.window?.firstResponder
+            let detail = (responder as? NSTextView).map { "\"\($0.string)\" \($0.selectedRange())" }
+                ?? (responder as? NSTableView).map { "rows \(Array($0.selectedRowIndexes))" } ?? ""
+            NSLog("fxmp keys: %@ %@, playing %@", responder.map { String(describing: Swift.type(of: $0)) } ?? "-", detail,
+                  self.model?.nowPlaying?.title ?? "-")
+            guard !left.isEmpty else { return timer.invalidate() }
+            let key = left.removeFirst()
+            NSLog("fxmp keys: %@", key)
+            controller.window?.makeKey()
+            let name = key.replacingOccurrences(of: "cmd+", with: "")
+            let flags: NSEvent.ModifierFlags = name == key ? [] : .command
+            if let (code, text) = codes[name] {
+                send(code, text, flags)
+            } else if let row = name.hasPrefix("row") ? Int(name.dropFirst(3)) : nil {
+                // Focus on the tab's list, with that row selected.
+                controller.focusList(row: row)
+            } else {
+                for letter in name { send(0, String(letter), flags) }
+            }
+        }
+    }
+
     /// For screenshots, without a sound: the restored (paused) track shown at
     /// 40 % and the volume slider at 65 %, as the views would show those events;
     /// the player itself is not touched (its own position events, which keep
@@ -365,12 +413,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: t("appmenu.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: t("appmenu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: t("appmenu.select_all"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        edit.addItem(item(t("appmenu.find"), #selector(findInTab), "f"))
         add(edit, title: t("appmenu.edit"), to: main)
 
         let controls = NSMenu()
         controls.addItem(item(t("player.pause_resume"), #selector(togglePause), "p"))
         controls.addItem(item(t("player.next"), #selector(nextTrack), String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))))
         controls.addItem(item(t("player.previous"), #selector(previousTrack), String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))))
+        controls.addItem(item(t("playlist.show_current"), #selector(showCurrentTrack), "l"))
         controls.addItem(.separator())
         controls.addItem(item(t("tray.lookup_current"), #selector(lookUpCurrent), ""))
         controls.addItem(item(t("tray.copy_current"), #selector(copyCurrent), ""))
@@ -412,6 +463,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func togglePause() { model?.togglePause() }
     @objc private func nextTrack() { model?.next() }
     @objc private func previousTrack() { model?.previous() }
+    @objc private func findInTab() { mainWindow?.focusSearch() }
+    @objc private func showCurrentTrack() { mainWindow?.showCurrentTrack() }
     @objc private func showMain() { mainWindow?.show() }
     @objc private func copyCurrent() { model?.copyCurrentSong() }
     @objc private func lookUpCurrent() { model?.lookUpCurrentSong() }

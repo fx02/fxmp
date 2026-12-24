@@ -54,6 +54,7 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
         table.delegate = self
         table.target = self
         table.doubleAction = #selector(playClicked)
+        table.keys.onReturn = { [weak self] in self?.playSelected() }
         let menu = NSMenu()
         menu.delegate = self
         table.menu = menu

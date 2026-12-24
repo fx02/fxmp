@@ -92,6 +92,8 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         table.delegate = self
         table.target = self
         table.doubleAction = #selector(playClicked)
+        table.keys.onReturn = { [weak self] in self.map { $0.play(row: $0.table.selectedRow) } }
+        table.keys.onDelete = { [weak self] in self?.removeSelected() }
         let menu = NSMenu()
         menu.delegate = self
         table.menu = menu
@@ -288,11 +290,16 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     @objc private func removeSelected() {
         // From the end, so the indexes before stay valid.
         let entries = table.selectedRowIndexes.compactMap { rows[$0] }.sorted { $0.index > $1.index }
-        guard !entries.isEmpty else { return }
+        guard let first = entries.last?.index else { return }
+        // The entry that takes their place is selected, for the next Delete.
+        selectAfterLoad = count > entries.count ? min(first, count - entries.count - 1) : nil
         model.run({ core in
             for entry in entries {
                 try core.playlistRemove(index: UInt64(entry.index), id: entry.id)
             }
+        }, failed: { text in
+            self.selectAfterLoad = nil
+            UI.showError(text)
         })
     }
 
@@ -314,8 +321,9 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         })
     }
 
-    @objc private func playClicked() {
-        let row = table.clickedRow
+    @objc private func playClicked() { play(row: table.clickedRow) }
+
+    private func play(row: Int) {
         guard row >= 0, let entry = rows[row] else { return }
         model.run({ try $0.playlistJump(index: UInt64(entry.index), id: entry.id) })
     }

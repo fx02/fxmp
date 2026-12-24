@@ -141,6 +141,37 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if scrolledToEnd { (tabView?.selectedTabViewItem?.view as? SettingsView)?.scrollToEnd() }
     }
 
+    /// Cmd-F: the search field of the tab shown (a beep where there is none).
+    func focusSearch() {
+        func search(in view: NSView) -> NSSearchField? {
+            (view as? NSSearchField) ?? view.subviews.lazy.compactMap(search(in:)).first
+        }
+        guard !isMini, let view = tabView?.selectedTabViewItem?.view, let field = search(in: view) else {
+            NSSound.beep()
+            return
+        }
+        show()
+        window?.makeFirstResponder(field)
+    }
+
+    #if DEBUG
+    /// For key tests: the tab's list gets the keys, with `row` selected.
+    func focusList(row: Int) {
+        func list(in view: NSView) -> NSTableView? {
+            (view as? NSTableView) ?? view.subviews.lazy.compactMap(list(in:)).first
+        }
+        guard let view = tabView?.selectedTabViewItem?.view, let table = list(in: view) else { return }
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        window?.makeFirstResponder(table)
+    }
+    #endif
+
+    /// Cmd-L: the playlist at the current track.
+    func showCurrentTrack() {
+        selectTab(.playlist)
+        (tabView?.selectedTabViewItem?.view as? PlaylistView)?.showCurrent()
+    }
+
     /// For screenshots: Settings scrolled to the microphone setting.
     func showSettingsMicrophone() {
         selectTab(.settings)

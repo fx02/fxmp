@@ -365,6 +365,7 @@
   "appmenu.copy": "Copy",
   "appmenu.paste": "Paste",
   "appmenu.select_all": "Select All",
+  "appmenu.find": "Find",
   "appmenu.window": "Window",
   "appmenu.minimize": "Minimize",
   "appmenu.zoom": "Zoom",

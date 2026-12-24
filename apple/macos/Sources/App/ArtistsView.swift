@@ -75,7 +75,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         searchField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         addButton = UI.button(t("albums.more"), self, #selector(addPressed))
 
-        let outline = NSOutlineView()
+        let outline = KeyOutlineView()
         for (id, width) in [("name", 440), ("length", 70)] as [(String, CGFloat)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.width = width
@@ -90,6 +90,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         outline.delegate = self
         outline.target = self
         outline.doubleAction = #selector(doubleClicked)
+        outline.keys.onReturn = { [weak self] in self.map { $0.activate(row: $0.outline.selectedRow) } }
         outline.allowsMultipleSelection = true
         let menu = NSMenu()
         menu.delegate = self
@@ -324,8 +325,9 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     }
 
     /// An album or a track plays; an artist opens or closes.
-    @objc private func doubleClicked() {
-        let row = outline.clickedRow
+    @objc private func doubleClicked() { activate(row: outline.clickedRow) }
+
+    private func activate(row: Int) {
         guard row >= 0, let node = outline.item(atRow: row) as? ArtistNode else { return }
         switch node.kind {
         case let .album(artist, album):
