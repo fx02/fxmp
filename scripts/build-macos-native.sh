@@ -7,6 +7,7 @@
 #   scripts/build-macos-native.sh --debug    DEBUG build: bundle id hr.pvt.fxmp.dev,
 #                                            its own data (FXMP_NATIVE_DATA_DIR and
 #                                            FXMP_NATIVE_KEYCHAIN_SERVICE are honoured)
+#   scripts/build-macos-native.sh --profile  as --debug, but optimized: for measuring
 # Runs the Swift logic tests first. scripts/package-macos.sh makes the DMG.
 set -euo pipefail
 
@@ -20,6 +21,7 @@ for arg in "$@"; do
     case "$arg" in
         --no-core) build_core=0 ;;
         --debug) swift_flags=(-Onone -g -D DEBUG); bundle_id=hr.pvt.fxmp.dev ;;
+        --profile) swift_flags=(-O -g -D DEBUG); bundle_id=hr.pvt.fxmp.dev ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
@@ -50,7 +52,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/locales" "$app/Contents/
 
 frameworks=(-framework AppKit -framework MediaPlayer -framework Security -framework CoreFoundation
     -framework CoreAudio -framework AudioToolbox -framework AudioUnit -framework SystemConfiguration
-    -framework IOKit)
+    -framework IOKit -framework Metal -framework MetalKit -framework QuartzCore)
 
 for arch in arm64 x86_64; do
     echo "== swiftc $arch (macOS $minos)"
@@ -68,6 +70,7 @@ sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_ID@/$bundle_id/g" -e "s/@COMMIT@/$
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 cp ui/locales/en.json ui/locales/hr.json "$app/Contents/Resources/locales/"
+cp "$macos/Resources/visual.metal" "$app/Contents/Resources/"
 cp src-tauri/icons/icon.icns "$app/Contents/Resources/AppIcon.icns"
 # The menu bar icon (a template image), the Tauri tray's.
 cp src-tauri/icons/tray-next.png src-tauri/icons/tray-next@2x.png "$app/Contents/Resources/"

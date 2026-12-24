@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use fxmp_core::audio::visual::Visual;
 use fxmp_core::{LibraryId, TrackId};
 
 use crate::api::{
@@ -101,6 +102,11 @@ impl App {
     /// they work nothing else checks them until a track fails).
     pub fn system_woke(&self) {
         self.state.wake_monitor();
+    }
+
+    /// Listens to the player for a visualization, until it is dropped.
+    pub fn visual(&self) -> Visual {
+        Visual::new(self.state.player.tap())
     }
 
     pub fn connection_status(&self) -> CmdResult<Option<StatusPayload>> {

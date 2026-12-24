@@ -147,6 +147,12 @@ do {
     check(libraries.count == 1 && libraries[0].id == 1, "libraries: \(libraries.count), id \(libraries.first?.id ?? 0)")
     check(libraries[0].source.primary?.host == "", "first library: no server set up")
 
+    try core.systemWoke()
+    let picture = try core.visualFrame()
+    check(picture.count == (5 + 64 + 2 * 512) * 4 && picture.allSatisfy { $0 == 0 },
+          "visualization: silence while nothing plays")
+    try core.visualStop()
+
     let genres = decode([Genre].self, try core.genres())
     check(genres.isEmpty, "genres: \(genres.count)")
 

@@ -1,12 +1,12 @@
-// The window: the player on top, Genres / Playlist / Artists / Unreadable /
-// Settings in tabs below. A language change builds the content again in the
+// The window: the player on top, Genres / Playlist / Artists / Visualization /
+// Unreadable / Settings in tabs below. A language change builds the content again in the
 // new language.
 
 import AppKit
 
 /// The window's tabs, in order.
 enum Tab: Int {
-    case genres, playlist, artists, unreadable, settings
+    case genres, playlist, artists, visual, unreadable, settings
 }
 
 final class MainWindowController: NSWindowController, NSWindowDelegate {
@@ -49,6 +49,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             ("tabs.genres", GenresView(model: model)),
             ("tabs.playlist", PlaylistView(model: model)),
             ("tabs.artists", ArtistsView(model: model)),
+            ("tabs.visual", VisualView(model: model)),
             ("tabs.unreadable", UnreadableView(model: model)),
             ("tabs.settings", SettingsView(model: model, window: window)),
         ]
@@ -160,6 +161,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func showArtistsOpened() {
         selectTab(.artists)
         (tabView?.selectedTabViewItem?.view as? ArtistsView)?.opensFirst = true
+    }
+
+    /// For screenshots: the visualization, with `fullScreen` in its own window.
+    func showVisual(fullScreen: Bool) {
+        selectTab(.visual)
+        if fullScreen { (tabView?.selectedTabViewItem?.view as? VisualView)?.toggleFullScreen() }
     }
 
     /// For screenshots: the playlist with its genre filter open, two genres ticked.

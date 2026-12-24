@@ -22,6 +22,8 @@ pub mod tray_click;
 pub mod weblook;
 pub mod writer;
 
+pub use fxmp_core::audio::visual;
+
 pub use app::App;
 
 use std::sync::{Mutex, MutexGuard};

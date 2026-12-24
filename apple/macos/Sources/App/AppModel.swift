@@ -62,6 +62,13 @@ final class AppModel {
     private(set) var sliderStyle: SliderStyle
     /// Settings → Player look (this device only).
     private(set) var playerSkin: PlayerSkin
+    /// The visualization's effect and how it changes (this device only).
+    var visual: VisualSettings {
+        didSet {
+            guard visual != oldValue else { return }
+            do { try LookStore.setVisual(visual, in: lookFolder) } catch { NSLog("fxmp: %@", error.localizedDescription) }
+        }
+    }
 
     private(set) var l10n: L10n
     private(set) var nowPlaying: NowPlaying?
@@ -97,6 +104,7 @@ final class AppModel {
         self.lookFolder = lookFolder
         self.sliderStyle = LookStore.sliders(in: lookFolder)
         self.playerSkin = LookStore.skin(in: lookFolder)
+        self.visual = LookStore.visual(in: lookFolder)
         self.l10n = L10n(lang: L10n.languages.contains(language) ? language : "en", folder: localesFolder)
         self.volume = volume
     }

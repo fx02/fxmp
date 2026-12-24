@@ -10,13 +10,14 @@
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fxmp_app::api::AddAt;
 use fxmp_app::credentials::{self, CredentialStore, Keychain};
 use fxmp_app::logfile::LogSink;
 use fxmp_app::state::Platform;
+use fxmp_app::visual::Visual;
 use fxmp_app::{devdata, migrate, weblook, App, Host};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -318,6 +319,8 @@ impl Host for SinkHost {
 #[derive(uniffi::Object)]
 pub struct FxmpCore {
     app: App,
+    /// Listens to the player while the visualization is shown.
+    visual: Mutex<Option<Visual>>,
 }
 
 #[uniffi::export]
@@ -339,7 +342,10 @@ impl FxmpCore {
                 fixed_dirs: true,
             };
             let app = App::start(Arc::new(SinkHost(sink)), platform).map_err(failed)?;
-            Ok(Arc::new(FxmpCore { app }))
+            Ok(Arc::new(FxmpCore {
+                app,
+                visual: Mutex::new(None),
+            }))
         })
     }
 
@@ -433,6 +439,25 @@ impl FxmpCore {
     pub fn system_woke(&self) -> Res<()> {
         guard(|| {
             self.app.system_woke();
+            Ok(())
+        })
+    }
+
+    /// What the visualization draws now: little-endian `f32`s (bass, middle, treble,
+    /// beat, level, 64 bands, 512 points of the wave as left and right). The first
+    /// call starts listening to the player; [`Self::visual_stop`] ends it.
+    pub fn visual_frame(&self) -> Res<Vec<u8>> {
+        guard(|| {
+            let mut visual = self.visual.lock().unwrap_or_else(PoisonError::into_inner);
+            let visual = visual.get_or_insert_with(|| self.app.visual());
+            Ok(visual.frame().to_bytes())
+        })
+    }
+
+    /// The visualization is not shown any more: nothing listens to the player.
+    pub fn visual_stop(&self) -> Res<()> {
+        guard(|| {
+            *self.visual.lock().unwrap_or_else(PoisonError::into_inner) = None;
             Ok(())
         })
     }

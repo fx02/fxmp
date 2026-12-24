@@ -99,11 +99,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             #if DEBUG
             // For screenshots: FXMP_NATIVE_APPEARANCE=light|dark, and FXMP_NATIVE_SHOW=genres|playlist|
-            // playlist-all|artists|artists-open|unreadable|settings|settings-end|editor|local|about|
+            // playlist-all|artists|artists-open|visual|visual-full|visual-silent|unreadable|settings|settings-end|editor|local|about|
             // player|mini|mini-empty|playing|mini-playing|paused|mini-paused|mic|mini-mic|track-menu|lookup-menu|settings-mic|tray-menu|playlist-genres.
             let environment = ProcessInfo.processInfo.environment
             if #available(macOS 10.14, *), let look = environment["FXMP_NATIVE_APPEARANCE"] {
                 NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+            }
+            // FXMP_NATIVE_EDGE=1: over the screen's edge but for a strip, so a script can take
+            // pictures of the window (screencapture -l) without covering anything.
+            if environment["FXMP_NATIVE_EDGE"] != nil, let main = window.window, let screen = NSScreen.main {
+                main.level = .floating
+                main.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+                main.setFrameOrigin(NSPoint(x: screen.frame.maxX - 2, y: screen.frame.minY + 60))
             }
             switch environment["FXMP_NATIVE_SHOW"] {
             case "player"?:
@@ -140,6 +147,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Plays every genre (at the saved volume) to show a full playlist.
                 model.run({ try $0.playGenres(keys: []) })
                 window.selectTab(.playlist)
+            case "visual"?, "visual-full"?, "visual-silent"?:
+                // FXMP_NATIVE_VISUAL names the effect; it stays.
+                if let effect = environment["FXMP_NATIVE_VISUAL"].flatMap(VisualEffect.init(rawValue:)) {
+                    model.visual.effect = effect
+                    model.visual.changes = false
+                }
+                let show = environment["FXMP_NATIVE_SHOW"]
+                if show != "visual-silent" { model.run({ try $0.playGenres(keys: []) }) }
+                window.showVisual(fullScreen: show == "visual-full")
             case "unreadable"?: window.selectTab(.unreadable)
             case "settings"?: window.selectTab(.settings)
             case "settings-end"?: window.selectTab(.settings, scrolledToEnd: true)
@@ -362,7 +378,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controls.addItem(item(t("tabs.genres"), #selector(showGenres), "1"))
         controls.addItem(item(t("tabs.playlist"), #selector(showPlaylist), "2"))
         controls.addItem(item(t("tabs.artists"), #selector(showArtists), "3"))
-        controls.addItem(item(t("tabs.unreadable"), #selector(showUnreadable), "4"))
+        controls.addItem(item(t("tabs.visual"), #selector(showVisual), "4"))
+        controls.addItem(item(t("tabs.unreadable"), #selector(showUnreadable), "5"))
         add(controls, title: t("tabs.player"), to: main)
 
         let window = NSMenu()
@@ -401,6 +418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showGenres() { mainWindow?.selectTab(.genres) }
     @objc private func showPlaylist() { mainWindow?.selectTab(.playlist) }
     @objc private func showArtists() { mainWindow?.selectTab(.artists) }
+    @objc private func showVisual() { mainWindow?.selectTab(.visual) }
     @objc private func showUnreadable() { mainWindow?.selectTab(.unreadable) }
     @objc private func showSettings() { mainWindow?.selectTab(.settings) }
 }
