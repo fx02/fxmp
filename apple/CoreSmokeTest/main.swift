@@ -1,5 +1,7 @@
 // Calls the Rust core through the UniFFI bindings: a fresh data folder (removed
-// at the end), keychain service "fxmp-native-test" (nothing is written to it).
+// at the end), keychain service "fxmp-smoke-test" (nothing is written to it).
+// The identity checks only compute paths; nothing is read from or written to
+// the installed app's folders or keychain service.
 // Exits 1 on any failure. Built and run by run.sh.
 
 import Foundation
@@ -75,19 +77,55 @@ func decode<T: Decodable>(_ type: T.Type, _ json: String) -> T {
 }
 
 let dataDir = FileManager.default.temporaryDirectory
-    .appendingPathComponent("fxmp-native-test-\(UUID().uuidString)")
+    .appendingPathComponent("fxmp-smoke-test-\(UUID().uuidString)")
 func removeDataDir() { try? FileManager.default.removeItem(at: dataDir) }
-let service = "fxmp-native-test"
+let service = "fxmp-smoke-test"
 
-// The Tauri app's keychain service is refused before anything starts.
+// Identity: a release build takes over the Tauri app's folders and keychain
+// service; a debug build never touches them.
 do {
-    _ = try FxmpCore(config: CoreConfig(dataDir: dataDir.path, keychainService: "fxmp"), sink: Sink())
-    fail("keychain service \"fxmp\" was accepted")
-} catch FxmpError.InvalidArgument(let message) {
-    check(true, "service \"fxmp\" refused: \(message)")
+    let home = "/Users/someone"
+    let release = try appIdentity(home: home, debug: false, dataDirOverride: "/tmp/x", keychainOverride: "x")
+    check(release.dataDir == home + "/Library/Application Support/hr.pvt.fxmp" && release.realData,
+          "release: the Tauri app's data folder (\(release.dataDir))")
+    check(release.logDir == home + "/Library/Logs/hr.pvt.fxmp", "release: the Tauri app's log folder")
+    check(release.keychainService == "fxmp", "release: the Tauri app's keychain service")
+    check(release.launchAgentsDir == home + "/Library/LaunchAgents", "release: the user's LaunchAgents")
+    check(release.webkitDir == home + "/Library/WebKit/hr.pvt.fxmp", "release: the Tauri app's web view data")
+    let dev = try appIdentity(home: home, debug: true, dataDirOverride: nil, keychainOverride: nil)
+    check(dev.dataDir == home + "/Library/Application Support/hr.pvt.fxmp.dev" && !dev.realData,
+          "debug: its own data folder (\(dev.dataDir))")
+    check(dev.keychainService == "fxmp-dev", "debug: keychain service fxmp-dev")
+    check(dev.logDir.hasPrefix(dev.dataDir) && dev.launchAgentsDir.hasPrefix(dev.dataDir)
+          && dev.webkitDir.hasPrefix(dev.dataDir), "debug: log, login item and web view data inside it")
+    let throwaway = try appIdentity(home: home, debug: true, dataDirOverride: dataDir.path, keychainOverride: service)
+    check(throwaway.dataDir == dataDir.path && throwaway.keychainService == service, "debug: the overrides")
+    for (folder, keychain) in [(home + "/Library/Application Support/hr.pvt.fxmp", nil),
+                               (home + "/Library/Logs/hr.pvt.fxmp", nil), (nil, "fxmp")] as [(String?, String?)] {
+        do {
+            _ = try appIdentity(home: home, debug: true, dataDirOverride: folder, keychainOverride: keychain)
+            fail("debug accepted \(folder ?? "") \(keychain ?? "")")
+        } catch FxmpError.InvalidArgument(let message) {
+            check(true, "debug refuses the real data: \(message)")
+        }
+    }
 } catch {
-    fail("unexpected error for service \"fxmp\": \(error)")
+    fail("identity: \(error)")
 }
+
+// SMB Music Player's keychain service is refused before anything starts.
+do {
+    _ = try FxmpCore(config: CoreConfig(dataDir: dataDir.path, keychainService: "smb-music-player"), sink: Sink())
+    fail("keychain service \"smb-music-player\" was accepted")
+} catch FxmpError.InvalidArgument(let message) {
+    check(true, "service \"smb-music-player\" refused: \(message)")
+} catch {
+    fail("unexpected error for service \"smb-music-player\": \(error)")
+}
+
+// No web view data: no look is brought over, nothing written.
+check(!importWebLook(webkitDir: dataDir.appendingPathComponent("WebKit").path, dataDir: dataDir.path),
+      "no web view look to bring over")
 
 let sink = Sink()
 let core: FxmpCore
@@ -238,5 +276,41 @@ do {
     fail("\(error)")
 }
 removeDataDir()
+
+// The Tauri app's settings.json (every field it writes, none at its default)
+// is read as it is, and a save through the core keeps every field and value.
+let tauriDir = FileManager.default.temporaryDirectory.appendingPathComponent("fxmp-smoke-tauri-\(UUID().uuidString)")
+let tauriSettings: [String: Any] = [
+    "primary": ["host": "", "share": "music", "root": "/rock", "username": "", "domain": "WORKGROUP", "enabled": false],
+    "secondary": NSNull(),
+    "default_library_name": "Home", "default_library_enabled": false,
+    "libraries": [["id": 2, "name": "Disk", "enabled": false,
+                   "source": ["type": "local", "path": tauriDir.appendingPathComponent("music").path]]],
+    "last_library_id": 2, "volume": 0.42, "device": "Some Speakers",
+    "crossfade_enabled": true, "crossfade_secs": 7, "normalize": true, "fill_speakers": true,
+    "restore_rate": false, "notify": true, "autostart": false, "last_selection": ["rock", "jazz"],
+    "language": "hr", "resume_autoplay": true, "close_to_tray": false, "mini": true,
+    "mic_duck": "pause", "mic_level": 30, "mic_apps": "Teams", "lookup_service": "discogs",
+]
+func normalized(_ object: Any) -> String {
+    String(decoding: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+}
+do {
+    try FileManager.default.createDirectory(at: tauriDir, withIntermediateDirectories: true)
+    let file = tauriDir.appendingPathComponent("settings.json")
+    try JSONSerialization.data(withJSONObject: tauriSettings).write(to: file)
+    let tauriCore = try FxmpCore(config: CoreConfig(dataDir: tauriDir.path, keychainService: service), sink: Sink())
+    let read = try JSONSerialization.jsonObject(with: Data(try tauriCore.settings().utf8)) as! [String: Any]
+    check(Set(read.keys) == Set(tauriSettings.keys), "every settings field of the Tauri app is known")
+    check(normalized(read) == normalized(tauriSettings), "the Tauri app's settings are read unchanged")
+    try tauriCore.saveSettings(settingsJson: try tauriCore.settings(), primaryPassword: nil, secondaryPassword: nil)
+    try tauriCore.shutdown()
+    let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+    check(normalized(saved) == normalized(tauriSettings), "saving keeps every field and value")
+} catch {
+    try? FileManager.default.removeItem(at: tauriDir)
+    fail("Tauri settings: \(error)")
+}
+try? FileManager.default.removeItem(at: tauriDir)
 print("PASS")
 exit(0)

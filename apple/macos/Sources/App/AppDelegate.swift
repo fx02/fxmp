@@ -3,53 +3,46 @@
 
 import AppKit
 
-/// The native app's data folder and keychain service; never the Tauri app's
-/// (`hr.pvt.fxmp`, `fxmp`), which the core refuses anyway.
-enum AppIdentity {
-    static let dataFolderName = "hr.pvt.fxmp.native"
-    static let keychainService = "fxmp-native"
+/// Where the app keeps everything: in a release build the Tauri app's own data
+/// folder, log folder, keychain service and login item, which this app replaces
+/// (resolved by the core's `appIdentity`); a debug build never touches them.
+enum Identity {
     static let projectURL = "https://github.com/fx02/fxmp"
+    /// Asks a running fxmp (on the same data folder) to show its window.
+    static let showNotification = Notification.Name("hr.pvt.fxmp.show")
 
-    static func dataDir() -> URL {
+    private(set) static var paths: AppIdentity!
+    /// A debug build on a folder named by FXMP_NATIVE_DATA_DIR.
+    private(set) static var throwawayFolder = false
+
+    @discardableResult
+    static func resolve() throws -> AppIdentity {
         #if DEBUG
-        // A debug build can run on a throwaway folder and keychain service.
-        if let dir = ProcessInfo.processInfo.environment["FXMP_NATIVE_DATA_DIR"], dir.hasPrefix("/") {
-            return URL(fileURLWithPath: dir, isDirectory: true)
-        }
+        let environment = ProcessInfo.processInfo.environment
+        let folder = environment["FXMP_NATIVE_DATA_DIR"]
+        throwawayFolder = !(folder ?? "").isEmpty
+        paths = try appIdentity(home: NSHomeDirectory(), debug: true, dataDirOverride: folder,
+                                keychainOverride: environment["FXMP_NATIVE_KEYCHAIN_SERVICE"])
+        #else
+        paths = try appIdentity(home: NSHomeDirectory(), debug: false, dataDirOverride: nil, keychainOverride: nil)
         #endif
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent(dataFolderName, isDirectory: true)
+        return paths
     }
 
-    /// Where the login item goes: the user's LaunchAgents, or, in a debug build
-    /// on a throwaway data folder, a folder inside it (so a test run never
-    /// changes the real login items).
-    static func launchAgentsFolder() -> URL {
-        #if DEBUG
-        if let dir = ProcessInfo.processInfo.environment["FXMP_NATIVE_DATA_DIR"], dir.hasPrefix("/") {
-            return URL(fileURLWithPath: dir, isDirectory: true).appendingPathComponent("LaunchAgents")
-        }
-        #endif
-        let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-        return library.appendingPathComponent("LaunchAgents", isDirectory: true)
-    }
+    static var dataDir: URL { URL(fileURLWithPath: paths.dataDir, isDirectory: true) }
 
-    /// Whether window sizes and places are remembered (in the app's defaults);
-    /// not by a debug build on a throwaway data folder.
-    static var keepsWindowFrames: Bool {
-        #if DEBUG
-        if let dir = ProcessInfo.processInfo.environment["FXMP_NATIVE_DATA_DIR"], dir.hasPrefix("/") { return false }
-        #endif
-        return true
-    }
+    /// Where the login item goes: the user's LaunchAgents, or in a debug build
+    /// a folder inside its own data folder (a test run never changes the real
+    /// login items).
+    static var launchAgentsFolder: URL { URL(fileURLWithPath: paths.launchAgentsDir, isDirectory: true) }
 
-    static func service() -> String {
-        #if DEBUG
-        if let service = ProcessInfo.processInfo.environment["FXMP_NATIVE_KEYCHAIN_SERVICE"], !service.isEmpty {
-            return service
-        }
-        #endif
-        return keychainService
+    /// Whether window sizes and places are remembered (in the app's defaults,
+    /// `hr.pvt.fxmp.dev` for a debug build); not on a throwaway data folder.
+    static var keepsWindowFrames: Bool { !throwawayFolder }
+
+    /// The running program, as the login item names it.
+    static var executable: String? {
+        Bundle.main.executableURL?.resolvingSymlinksInPath().path
     }
 }
 
@@ -60,15 +53,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mediaControls: MediaControls?
     private let sink = Sink()
     private var termSource: DispatchSourceSignal?
+    private var instanceLock: InstanceLock?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quitOnTerminateSignal()
-        let dataDir = AppIdentity.dataDir()
         do {
+            let paths = try Identity.resolve()
+            let dataDir = Identity.dataDir
             try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
-            let logPath = try initLogging(logDir: dataDir.appendingPathComponent("logs").path)
+            guard let lock = takeOver(dataDir: dataDir, realData: paths.realData) else {
+                exit(0)
+            }
+            instanceLock = lock
+            let logPath = try initLogging(logDir: paths.logDir)
             NSLog("fxmp: log %@", logPath)
-            let core = try FxmpCore(config: CoreConfig(dataDir: dataDir.path, keychainService: AppIdentity.service()),
+            if importWebLook(webkitDir: paths.webkitDir, dataDir: paths.dataDir) {
+                NSLog("fxmp: slider style and player look brought over from the Tauri app")
+            }
+            let core = try FxmpCore(config: CoreConfig(dataDir: paths.dataDir, keychainService: paths.keychainService),
                                     sink: sink)
             let settings = (try? JSONSerialization.jsonObject(with: Data(try core.settings().utf8))) as? [String: Any] ?? [:]
             let locales = Bundle.main.resourceURL!.appendingPathComponent("locales")
@@ -199,16 +201,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// An existing login item is written again when it starts another copy of the
     /// app (moved since), as the Tauri app does at start.
+    /// At start: the login item follows the setting (the Tauri app's item is
+    /// taken over as it is when it starts this program).
     private func refreshLoginItem(enabled: Bool) {
-        guard enabled, let executable = Bundle.main.executablePath else { return }
-        let folder = AppIdentity.launchAgentsFolder()
-        guard LoginItem.isStale(executable: executable, agentsFolder: folder) ||
-            !FileManager.default.fileExists(atPath: LoginItem.file(in: folder).path) else { return }
+        guard let executable = Identity.executable else { return }
         do {
-            try LoginItem.set(true, executable: executable, agentsFolder: folder)
+            for change in try LoginItem.refresh(enabled: enabled, executable: executable,
+                                                agentsFolder: Identity.launchAgentsFolder) {
+                NSLog("fxmp: start at login: %@", change)
+            }
         } catch {
             NSLog("fxmp: start at login: %@", error.localizedDescription)
         }
+    }
+
+    // MARK: one fxmp
+
+    /// The lock on the data folder, or nil when another fxmp runs: then it is
+    /// asked to show its window (not for a start at login) and this one ends.
+    /// A release build also hands over to a running copy of the Tauri app,
+    /// which has the same bundle id but takes no lock.
+    private func takeOver(dataDir: URL, realData: Bool) -> InstanceLock? {
+        let quiet = LoginItem.isAutostartLaunch(CommandLine.arguments)
+        let me = ProcessInfo.processInfo.processIdentifier
+        if realData, let bundleId = Bundle.main.bundleIdentifier,
+           let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+               .first(where: { $0.processIdentifier != me }) {
+            NSLog("fxmp: already running (pid %d)", other.processIdentifier)
+            if !quiet { other.activate(options: [.activateIgnoringOtherApps]) }
+            return nil
+        }
+        if let lock = InstanceLock(folder: dataDir) {
+            DistributedNotificationCenter.default().addObserver(
+                self, selector: #selector(showRequested), name: Identity.showNotification, object: dataDir.path)
+            return lock
+        }
+        NSLog("fxmp: already running on %@", dataDir.path)
+        if !quiet {
+            DistributedNotificationCenter.default().postNotificationName(
+                Identity.showNotification, object: dataDir.path, userInfo: nil, deliverImmediately: true)
+            if let pid = InstanceLock.holder(in: dataDir) {
+                NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateIgnoringOtherApps])
+            }
+        }
+        return nil
+    }
+
+    /// Another launch on the same data folder: show the window.
+    @objc private func showRequested() {
+        NSApp.activate(ignoringOtherApps: true)
+        mainWindow?.show()
     }
 
     // MARK: About
@@ -229,7 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The panel shows the name, the version and the copyright line itself.
         credits.append(NSAttributedString(string: lines.dropFirst().joined(separator: "\n") + "\n\n", attributes: plain))
         var link = plain
-        link[.link] = URL(string: AppIdentity.projectURL)!
+        link[.link] = URL(string: Identity.projectURL)!
         link[.foregroundColor] = NSColor.linkColor
         credits.append(NSAttributedString(string: model.t("about.github"), attributes: link))
         NSApp.orderFrontStandardAboutPanel(options: [

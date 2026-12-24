@@ -169,15 +169,15 @@ for key in ["appmenu.about", "appmenu.hide", "appmenu.hide_others", "appmenu.sho
     expectTrue(en.t(key) != key && hr.t(key) != key && en.t(key) != hr.t(key), "menu text \(key)")
 }
 
-// Start at login
+// Start at login: the Tauri app's LaunchAgent (fxmp.plist), taken over
 let agents = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("fxmp-loginitem-\(UUID().uuidString)")
-let exe = "/Applications/fxmp native.app/Contents/MacOS/fxmp"
+let exe = "/Applications/fxmp.app/Contents/MacOS/fxmp"
 try! LoginItem.set(true, executable: exe, agentsFolder: agents)
 let agentFile = LoginItem.file(in: agents)
-expect(agentFile.lastPathComponent, "hr.pvt.fxmp.native.plist", "the LaunchAgent is the native app's")
+expect(agentFile.lastPathComponent, "fxmp.plist", "the LaunchAgent is the one the Tauri app wrote")
 let agent = try! PropertyListSerialization.propertyList(from: Data(contentsOf: agentFile), format: nil) as! [String: Any]
 expect((agent["ProgramArguments"] as! [String]).joined(separator: "|"), exe + "|--autostart", "it starts this app at login")
-expectTrue(agent["RunAtLoad"] as? Bool == true && agent["Label"] as? String == "hr.pvt.fxmp.native", "label and RunAtLoad")
+expectTrue(agent["RunAtLoad"] as? Bool == true && agent["Label"] as? String == "fxmp", "label and RunAtLoad")
 expectTrue(!LoginItem.isStale(executable: exe, agentsFolder: agents), "the same app is not stale")
 expectTrue(LoginItem.isStale(executable: "/elsewhere/fxmp", agentsFolder: agents), "a moved app is stale")
 try! LoginItem.set(false, executable: exe, agentsFolder: agents)
@@ -185,7 +185,52 @@ expectTrue(!FileManager.default.fileExists(atPath: agentFile.path), "off removes
 try! LoginItem.set(false, executable: exe, agentsFolder: agents)
 expectTrue(!LoginItem.isStale(executable: exe, agentsFolder: agents), "nothing to rewrite without a file")
 expectTrue(LoginItem.isAutostartLaunch(["/x", "--autostart"]) && !LoginItem.isAutostartLaunch(["/x"]), "the login argument")
+// The file the Tauri autostart plugin writes (auto-launch's format) is kept as it is.
+let tauriAgent = """
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+  <key>Label</key>
+  <string>fxmp</string>
+  <key>AssociatedBundleIdentifiers</key>
+  <array></array>
+  <key>ProgramArguments</key>
+  <array><string>\(exe)</string><string>--autostart</string></array>
+  <key>RunAtLoad</key>
+  <true/>
+  </dict>
+</plist>
+"""
+try! FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+try! tauriAgent.write(to: agentFile, atomically: true, encoding: .utf8)
+let former = LoginItem.file(in: agents, label: "hr.pvt.fxmp.native")
+try! LoginItem.plist(executable: "/Applications/fxmp native.app/Contents/MacOS/fxmp").write(to: former)
+expect(try! LoginItem.refresh(enabled: true, executable: exe, agentsFolder: agents).joined(separator: ","),
+       "removed hr.pvt.fxmp.native", "on: the Tauri app's item is kept, an earlier native build's removed")
+expect(try! String(contentsOf: agentFile), tauriAgent, "the Tauri app's item is unchanged")
+expect(try! LoginItem.refresh(enabled: true, executable: "/Users/x/Applications/fxmp.app/Contents/MacOS/fxmp",
+                              agentsFolder: agents).joined(separator: ","), "wrote fxmp", "on: a moved app rewrites it")
+expect(try! LoginItem.refresh(enabled: true, executable: "/Users/x/Applications/fxmp.app/Contents/MacOS/fxmp",
+                              agentsFolder: agents).joined(separator: ","), "", "on and current: nothing changes")
+expect(try! LoginItem.refresh(enabled: false, executable: exe, agentsFolder: agents).joined(separator: ","),
+       "removed fxmp", "off: the item is removed")
+expect(try! LoginItem.refresh(enabled: false, executable: exe, agentsFolder: agents).joined(separator: ","),
+       "", "off and absent: nothing changes")
+expect(try! LoginItem.refresh(enabled: true, executable: exe, agentsFolder: agents).joined(separator: ","),
+       "wrote fxmp", "on and absent: written")
 try? FileManager.default.removeItem(at: agents)
+
+// One fxmp per data folder
+let lockFolder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("fxmp-lock-\(UUID().uuidString)")
+try! FileManager.default.createDirectory(at: lockFolder, withIntermediateDirectories: true)
+var firstLock = InstanceLock(folder: lockFolder)
+expectTrue(firstLock != nil, "the first instance takes the lock")
+expect(InstanceLock.holder(in: lockFolder).map(String.init) ?? "", String(getpid()), "and writes its process id")
+expectTrue(InstanceLock(folder: lockFolder) == nil, "a second one does not get it")
+firstLock = nil
+expectTrue(InstanceLock(folder: lockFolder) != nil, "free again once the first ends")
+try? FileManager.default.removeItem(at: lockFolder)
 
 // Artists
 expect(Texts.limitMatches(["Abba", "Đorđe", "ACDC"], "dj", limit: 5).items.joined(separator: ","), "",

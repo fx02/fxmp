@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Builds the native macOS app (Swift, AppKit) into apple/build/fxmp.app:
-# universal (arm64 + x86_64), macOS 10.13 and later, ad-hoc signed.
+# Builds the macOS app (Swift, AppKit) into apple/build/fxmp.app: universal
+# (arm64 + x86_64), macOS 10.13 and later, ad-hoc signed with the identifier
+# hr.pvt.fxmp (as the Tauri app was, so macOS keeps its permissions).
 #   scripts/build-macos-native.sh            core + app (release)
 #   scripts/build-macos-native.sh --no-core  app only, over the existing core build
-#   scripts/build-macos-native.sh --debug    DEBUG build (FXMP_NATIVE_DATA_DIR and
+#   scripts/build-macos-native.sh --debug    DEBUG build: bundle id hr.pvt.fxmp.dev,
+#                                            its own data (FXMP_NATIVE_DATA_DIR and
 #                                            FXMP_NATIVE_KEYCHAIN_SERVICE are honoured)
-# Runs the Swift logic tests first.
+# Runs the Swift logic tests first. scripts/package-macos.sh makes the DMG.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,10 +15,11 @@ cd "$root"
 
 build_core=1
 swift_flags=(-O)
+bundle_id=hr.pvt.fxmp
 for arg in "$@"; do
     case "$arg" in
         --no-core) build_core=0 ;;
-        --debug) swift_flags=(-Onone -g -D DEBUG) ;;
+        --debug) swift_flags=(-Onone -g -D DEBUG); bundle_id=hr.pvt.fxmp.dev ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
@@ -61,7 +64,7 @@ done
 lipo -create "$objects/fxmp-arm64" "$objects/fxmp-x86_64" -output "$app/Contents/MacOS/fxmp"
 strip -x "$app/Contents/MacOS/fxmp" 2>/dev/null || true
 
-sed -e "s/@VERSION@/$version/g" -e "s/@COMMIT@/$commit/g" -e "s/@BUILD_DATE@/$build_date/g" "$macos/Info.plist" > "$app/Contents/Info.plist"
+sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_ID@/$bundle_id/g" -e "s/@COMMIT@/$commit/g" -e "s/@BUILD_DATE@/$build_date/g" "$macos/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 cp ui/locales/en.json ui/locales/hr.json "$app/Contents/Resources/locales/"
@@ -75,9 +78,14 @@ xcrun swift-stdlib-tool --copy --platform macosx \
 ls "$app/Contents/Frameworks"
 [ -n "$(ls -A "$app/Contents/Frameworks")" ] || rmdir "$app/Contents/Frameworks"
 
-echo "== sign (ad hoc)"
-codesign --force --deep --sign - "$app"
+echo "== sign (ad hoc, identifier $bundle_id)"
+# The Swift runtime copies keep their own identifiers; the app gets the bundle id.
+if [ -d "$app/Contents/Frameworks" ]; then
+    codesign --force --sign - "$app"/Contents/Frameworks/*
+fi
+codesign --force --sign - --identifier "$bundle_id" "$app"
 codesign --verify --deep --strict "$app"
+codesign -dv "$app" 2>&1 | grep '^Identifier='
 
 echo "== minimum macOS of the app binary"
 for arch in arm64 x86_64; do

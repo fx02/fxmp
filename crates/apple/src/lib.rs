@@ -17,14 +17,17 @@ use fxmp_app::api::AddAt;
 use fxmp_app::credentials::{self, CredentialStore, Keychain};
 use fxmp_app::logfile::LogSink;
 use fxmp_app::state::Platform;
-use fxmp_app::{devdata, migrate, App, Host};
+use fxmp_app::{devdata, migrate, weblook, App, Host};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 uniffi::setup_scaffolding!();
 
-/// The Tauri app's data folder name (its bundle identifier).
-const TAURI_IDENTIFIER: &str = "hr.pvt.fxmp";
+/// fxmp's bundle identifier on macOS: the Tauri app's, which the native app
+/// replaces; it names the data, log and WebKit folders.
+pub const IDENTIFIER: &str = "hr.pvt.fxmp";
+/// A debug build's bundle identifier and default data folder name.
+pub const DEV_IDENTIFIER: &str = "hr.pvt.fxmp.dev";
 
 /// Where the core keeps its data and passwords.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -32,9 +35,146 @@ pub struct CoreConfig {
     /// Absolute path of the folder for settings, catalog and playlist (created
     /// if missing).
     pub data_dir: String,
-    /// Keychain service the library passwords are stored under. Never the Tauri
-    /// app's ("fxmp", "fxmp-dev") or SMB Music Player's.
+    /// Keychain service the library passwords are stored under (see
+    /// [`app_identity`]). Never SMB Music Player's.
     pub keychain_service: String,
+}
+
+/// Where a macOS app keeps everything, from [`app_identity`].
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AppIdentity {
+    /// Settings, catalog, playlist and `look.json`.
+    pub data_dir: String,
+    /// `fxmp.log`.
+    pub log_dir: String,
+    /// The keychain service of the library passwords.
+    pub keychain_service: String,
+    /// The folder the login item goes into.
+    pub launch_agents_dir: String,
+    /// The Tauri app's web view data, read once for its look.
+    pub webkit_dir: String,
+    /// Whether these are the installed app's own data (a release build).
+    pub real_data: bool,
+}
+
+/// The folders and keychain service of the macOS app for the user whose home
+/// folder is `home`. A release build uses exactly the Tauri app's: data in
+/// `~/Library/Application Support/hr.pvt.fxmp`, the log in
+/// `~/Library/Logs/hr.pvt.fxmp`, passwords under the keychain service `fxmp`,
+/// the login item in `~/Library/LaunchAgents`; the overrides are
+/// ignored. A debug build never touches those: its data folder is
+/// `data_dir_override` (absolute) or `~/Library/Application Support/hr.pvt.fxmp.dev`,
+/// with the log, the login item and the WebKit folder inside it, and its
+/// keychain service `keychain_override` or `fxmp-dev`; an override naming the
+/// real folder or service is refused.
+#[uniffi::export]
+pub fn app_identity(
+    home: String,
+    debug: bool,
+    data_dir_override: Option<String>,
+    keychain_override: Option<String>,
+) -> Res<AppIdentity> {
+    guard(|| identity(&home, debug, data_dir_override, keychain_override))
+}
+
+fn identity(
+    home: &str,
+    debug: bool,
+    data_dir_override: Option<String>,
+    keychain_override: Option<String>,
+) -> Res<AppIdentity> {
+    let invalid = |message: String| FxmpError::InvalidArgument { message };
+    let home = PathBuf::from(home);
+    if !home.is_absolute() {
+        return Err(invalid(format!(
+            "the home folder must be an absolute path: {}",
+            home.display()
+        )));
+    }
+    let library = home.join("Library");
+    let support = library.join("Application Support");
+    let real_data = support.join(IDENTIFIER);
+    let real_logs = library.join("Logs").join(IDENTIFIER);
+    let text = |path: PathBuf| path.display().to_string();
+    if !debug {
+        return Ok(AppIdentity {
+            data_dir: text(real_data),
+            log_dir: text(real_logs),
+            keychain_service: credentials::SERVICE.into(),
+            launch_agents_dir: text(library.join("LaunchAgents")),
+            webkit_dir: text(library.join("WebKit").join(IDENTIFIER)),
+            real_data: true,
+        });
+    }
+    let base = match data_dir_override.filter(|d| !d.trim().is_empty()) {
+        Some(dir) => {
+            let dir = PathBuf::from(dir);
+            if !dir.is_absolute() {
+                return Err(invalid(format!(
+                    "the data folder must be an absolute path: {}",
+                    dir.display()
+                )));
+            }
+            dir
+        }
+        None => support.join(DEV_IDENTIFIER),
+    };
+    let normalized = normalize(&base);
+    for real in [&real_data, &real_logs, &library.join("LaunchAgents")] {
+        if normalized.starts_with(normalize(real)) {
+            return Err(invalid(format!(
+                "a debug build never uses the installed app's folder: {}",
+                base.display()
+            )));
+        }
+    }
+    let service = keychain_override
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| devdata::DEV_SERVICE.into());
+    if service == credentials::SERVICE {
+        return Err(invalid(format!(
+            "a debug build never uses the installed app's keychain service \"{service}\""
+        )));
+    }
+    Ok(AppIdentity {
+        data_dir: text(base.clone()),
+        log_dir: text(base.join("logs")),
+        keychain_service: service,
+        launch_agents_dir: text(base.join("LaunchAgents")),
+        webkit_dir: text(base.join("WebKit")),
+        real_data: false,
+    })
+}
+
+/// `path` with `.` and `..` resolved by name (the folders need not exist).
+fn normalize(path: &std::path::Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Brings the Tauri app's look (slider style, player skin, kept in its web
+/// view's localStorage) over to `look.json` in `data_dir`, once: never over an
+/// existing `look.json`. Returns whether it did; anything unreadable is left.
+#[uniffi::export]
+pub fn import_web_look(webkit_dir: String, data_dir: String) -> bool {
+    guard(|| {
+        Ok(weblook::import(
+            std::path::Path::new(&webkit_dir),
+            std::path::Path::new(&data_dir),
+        ))
+    })
+    .unwrap_or(false)
 }
 
 /// What the core tells the app; called from background threads.
@@ -116,14 +256,9 @@ fn index(value: u64) -> Res<usize> {
     })
 }
 
-/// The keychain services the native app must never use: the Tauri app's and
-/// SMB Music Player's.
-const FOREIGN_SERVICES: [&str; 4] = [
-    credentials::SERVICE,
-    devdata::DEV_SERVICE,
-    migrate::OLD_SERVICE,
-    migrate::OLD_DEV_SERVICE,
-];
+/// The keychain services the native app must never use: SMB Music Player's
+/// (the Tauri app brought them over to `fxmp` long ago).
+const FOREIGN_SERVICES: [&str; 2] = [migrate::OLD_SERVICE, migrate::OLD_DEV_SERVICE];
 
 /// Checks `config` and returns the data folder.
 fn check_config(config: &CoreConfig) -> Res<PathBuf> {
@@ -145,7 +280,7 @@ fn check_config(config: &CoreConfig) -> Res<PathBuf> {
         )));
     }
     let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    if name == TAURI_IDENTIFIER || name == migrate::OLD_IDENTIFIER {
+    if name == migrate::OLD_IDENTIFIER {
         return Err(invalid(format!(
             "the data folder belongs to another app: {}",
             dir.display()
@@ -767,7 +902,7 @@ pub fn init_logging(log_dir: String) -> Res<String> {
             log::set_max_level(log::LevelFilter::Info);
         }
         log::info!(
-            "fxmp native core {} log: {}",
+            "fxmp {} (native) log: {}",
             env!("CARGO_PKG_VERSION"),
             path.display()
         );
@@ -787,27 +922,106 @@ mod tests {
     }
 
     #[test]
-    fn the_tauri_apps_keychain_and_folders_are_refused() {
-        for service in ["fxmp", "fxmp-dev", "smb-music-player", " fxmp ", ""] {
+    fn smb_music_players_keychain_and_folder_are_refused() {
+        for service in ["smb-music-player", "smb-music-player-dev", " ", ""] {
             assert!(
                 check_config(&config("/tmp/x", service)).is_err(),
                 "{service:?}"
             );
         }
         for dir in [
-            "/Users/a/Library/Application Support/hr.pvt.fxmp",
             "/Users/a/Library/Application Support/hr.pvt.smb-music-player",
             "relative/dir",
         ] {
+            assert!(check_config(&config(dir, "fxmp")).is_err(), "{dir}");
+        }
+        // The installed app's own folder and service: the native app takes them over.
+        assert_eq!(
+            check_config(&config(
+                "/Users/a/Library/Application Support/hr.pvt.fxmp",
+                "fxmp"
+            ))
+            .unwrap(),
+            PathBuf::from("/Users/a/Library/Application Support/hr.pvt.fxmp")
+        );
+    }
+
+    #[test]
+    fn a_release_build_uses_the_tauri_apps_folders_and_service() {
+        let id = identity(
+            "/Users/a",
+            false,
+            Some("/tmp/x".into()),
+            Some("other".into()),
+        )
+        .unwrap();
+        assert_eq!(
+            id,
+            AppIdentity {
+                data_dir: "/Users/a/Library/Application Support/hr.pvt.fxmp".into(),
+                log_dir: "/Users/a/Library/Logs/hr.pvt.fxmp".into(),
+                keychain_service: "fxmp".into(),
+                launch_agents_dir: "/Users/a/Library/LaunchAgents".into(),
+                webkit_dir: "/Users/a/Library/WebKit/hr.pvt.fxmp".into(),
+                real_data: true,
+            },
+            "the overrides are ignored"
+        );
+        assert!(identity("relative", false, None, None).is_err());
+    }
+
+    #[test]
+    fn a_debug_build_never_touches_the_installed_apps_data() {
+        let id = identity("/Users/a", true, None, None).unwrap();
+        assert_eq!(
+            id.data_dir,
+            "/Users/a/Library/Application Support/hr.pvt.fxmp.dev"
+        );
+        assert_eq!(
+            id.log_dir,
+            "/Users/a/Library/Application Support/hr.pvt.fxmp.dev/logs"
+        );
+        assert_eq!(id.keychain_service, "fxmp-dev");
+        assert_eq!(
+            id.launch_agents_dir,
+            "/Users/a/Library/Application Support/hr.pvt.fxmp.dev/LaunchAgents"
+        );
+        assert_eq!(
+            id.webkit_dir,
+            "/Users/a/Library/Application Support/hr.pvt.fxmp.dev/WebKit"
+        );
+        assert!(!id.real_data);
+
+        let id = identity(
+            "/Users/a",
+            true,
+            Some("/tmp/try".into()),
+            Some("fxmp-test".into()),
+        )
+        .unwrap();
+        assert_eq!(id.data_dir, "/tmp/try");
+        assert_eq!(id.log_dir, "/tmp/try/logs");
+        assert_eq!(id.launch_agents_dir, "/tmp/try/LaunchAgents");
+        assert_eq!(id.keychain_service, "fxmp-test");
+        // Empty overrides are no overrides.
+        let id = identity("/Users/a", true, Some(" ".into()), Some("".into())).unwrap();
+        assert_eq!(id.keychain_service, "fxmp-dev");
+        assert!(id.data_dir.ends_with("hr.pvt.fxmp.dev"));
+
+        for dir in [
+            "/Users/a/Library/Application Support/hr.pvt.fxmp",
+            "/Users/a/Library/Application Support/hr.pvt.fxmp/sub",
+            "/Users/a/Library/Application Support/x/../hr.pvt.fxmp",
+            "/Users/a/Library/Logs/hr.pvt.fxmp",
+            "/Users/a/Library/LaunchAgents",
+            "relative",
+        ] {
             assert!(
-                check_config(&config(dir, "fxmp-native-test")).is_err(),
+                identity("/Users/a", true, Some(dir.into()), None).is_err(),
                 "{dir}"
             );
         }
-        assert_eq!(
-            check_config(&config("/tmp/fxmp-native", "fxmp-native")).unwrap(),
-            PathBuf::from("/tmp/fxmp-native")
-        );
+        assert!(identity("/Users/a", true, None, Some(" fxmp ".into())).is_err());
     }
 
     #[test]

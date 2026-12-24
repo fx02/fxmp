@@ -22,9 +22,9 @@ final class Sink: EventSink, @unchecked Sendable {
 
     /// The core's settings save asks for this; it writes or removes the LaunchAgent.
     func setAutostart(enabled: Bool) -> String? {
-        guard let executable = Bundle.main.executablePath else { return "no executable path" }
+        guard let executable = Identity.executable else { return "no executable path" }
         do {
-            try LoginItem.set(enabled, executable: executable, agentsFolder: AppIdentity.launchAgentsFolder())
+            try LoginItem.set(enabled, executable: executable, agentsFolder: Identity.launchAgentsFolder)
             NSLog("fxmp: start at login %@", enabled ? "on" : "off")
             return nil
         } catch {
@@ -54,7 +54,7 @@ enum Topic {
 
 final class AppModel {
     let core: FxmpCore
-    private let queue = DispatchQueue(label: "hr.pvt.fxmp.native.core", qos: .userInitiated, attributes: .concurrent)
+    private let queue = DispatchQueue(label: "hr.pvt.fxmp.core", qos: .userInitiated, attributes: .concurrent)
     private let localesFolder: URL
     /// Where this device's look (`look.json`) is kept: the data folder.
     private let lookFolder: URL

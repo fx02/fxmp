@@ -223,8 +223,8 @@ final class MiniPlayerController: NSWindowController, NSWindowDelegate {
     func show(near main: NSWindow?) {
         guard let window = window else { return }
         if window.frameAutosaveName.isEmpty {
-            if AppIdentity.keepsWindowFrames { window.setFrameAutosaveName(MiniPlayerController.autosaveName) }
-            if !(AppIdentity.keepsWindowFrames && window.setFrameUsingName(MiniPlayerController.autosaveName)),
+            if Identity.keepsWindowFrames { window.setFrameAutosaveName(MiniPlayerController.autosaveName) }
+            if !(Identity.keepsWindowFrames && window.setFrameUsingName(MiniPlayerController.autosaveName)),
                let main = main {
                 let frame = window.frame
                 window.setFrame(NSRect(x: main.frame.minX, y: main.frame.maxY - frame.height,

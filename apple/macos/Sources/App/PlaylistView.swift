@@ -8,7 +8,7 @@ import AppKit
 
 final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     private static let pageSize = 200
-    private static let rowType = NSPasteboard.PasteboardType("hr.pvt.fxmp.native.playlist-row")
+    private static let rowType = NSPasteboard.PasteboardType("hr.pvt.fxmp.playlist-row")
 
     private let model: AppModel
     private let titleLabel = UI.label("", bold: true)

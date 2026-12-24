@@ -18,6 +18,8 @@ rand = "0.8"
 tokio = { version = "1", features = ["sync"] }
 # Lookup URLs are checked as a browser parses them.
 url = "2"
+# The Tauri app's web view look (weblook.rs); the catalog's SQLite, already in the tree.
+rusqlite = { version = "0.31", features = ["bundled"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # The old app's login item is removed after the migration (see migrate.rs).

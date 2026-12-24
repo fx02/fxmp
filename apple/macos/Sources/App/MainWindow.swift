@@ -26,10 +26,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                               backing: .buffered, defer: false)
         window.title = "fxmp"
         window.minSize = NSSize(width: 620, height: 560)
-        if AppIdentity.keepsWindowFrames { window.setFrameAutosaveName("fxmp.main") }
+        if Identity.keepsWindowFrames { window.setFrameAutosaveName("fxmp.main") }
         super.init(window: window)
         window.delegate = self
-        if !(AppIdentity.keepsWindowFrames && window.setFrameUsingName("fxmp.main")) { window.center() }
+        if !(Identity.keepsWindowFrames && window.setFrameUsingName("fxmp.main")) { window.center() }
         build()
         model.observe(self, [.language]) { [weak self] in self?.build() }
         model.observe(self, [.toast]) { [weak self] in self?.showToast() }
