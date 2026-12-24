@@ -419,7 +419,11 @@ styled sliders (their hover and pressed looks were drawn for screenshots with
 `FXMP_NATIVE_SLIDER_STATE`), choosing a slider style, a player look, the
 microphone mode or the lookup service in Settings, answering the microphone
 bar (shown for screenshots with a made-up `mic-ask` event; a real microphone
-was not used) and a click on the playing title. Not yet tried on a real
+was not used), a click on the playing title, the menu bar item's click,
+double click and right click (its menu was opened for screenshots with
+`FXMP_NATIVE_SHOW=tray-menu`; the click decision is unit-tested) and dragging
+its volume slider, ticking genres in the playlist's genre filter, an album's
++ and Space. Not yet tried on a real
 macOS 10.13 Mac.
 
 **Data during development.** A release build uses the installed app's data
