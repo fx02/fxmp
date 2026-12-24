@@ -45,7 +45,7 @@ enum UI {
     /// A small button with a template image (the system's own pictures, macOS 10.13).
     static func iconButton(_ imageName: NSImage.Name, _ target: AnyObject?, _ action: Selector, tip: String) -> NSButton {
         let image = NSImage(named: imageName) ?? NSImage()
-        let button = NSButton(image: image, target: target, action: action)
+        let button = IconButton(image: image, target: target, action: action)
         button.bezelStyle = .rounded
         button.imagePosition = .imageOnly
         button.toolTip = tip
@@ -213,6 +213,24 @@ final class MenuAction: NSObject {
 /// has the system's bezel: the bezel centres the text's line, which puts a
 /// symbol without descender above the button's middle. Without the bezel (a
 /// player look) the symbol is centred already.
+/// An image button whose frame is its visible box once a player look takes its
+/// bezel away: the rounded bezel's alignment insets (3 pt above and below)
+/// otherwise stayed, and its drawn background was 6 pt taller than the others.
+final class IconButton: NSButton {
+    override var isBordered: Bool {
+        get { super.isBordered }
+        set {
+            super.isBordered = newValue
+            invalidateIntrinsicContentSize()
+            superview?.needsLayout = true
+        }
+    }
+
+    override var alignmentRectInsets: NSEdgeInsets {
+        isBordered ? super.alignmentRectInsets : NSEdgeInsetsZero
+    }
+}
+
 final class GlyphButton: NSButton {
     var bezelDrop: CGFloat = 0 { didSet { reapply() } }
 
