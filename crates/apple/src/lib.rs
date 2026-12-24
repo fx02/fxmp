@@ -101,6 +101,15 @@ fn from_json<T: DeserializeOwned>(what: &str, json: &str) -> Res<T> {
     })
 }
 
+/// Reads a serde enum from its saved name ("lastfm", "lower" …).
+fn from_id<T: DeserializeOwned>(what: &str, id: &str) -> Res<T> {
+    serde_json::from_value(serde_json::Value::String(id.to_string())).map_err(|e| {
+        FxmpError::InvalidArgument {
+            message: format!("{what}: {e}"),
+        }
+    })
+}
+
 fn index(value: u64) -> Res<usize> {
     usize::try_from(value).map_err(|e| FxmpError::InvalidArgument {
         message: e.to_string(),
@@ -595,6 +604,62 @@ impl FxmpCore {
     pub fn current_song_text(&self) -> Res<Option<String>> {
         guard(|| self.app.current_song_text().map_err(failed))
     }
+
+    /// "While the microphone is in use": `mode` is `off`, `ask`, `lower` or
+    /// `pause`; `level` the lowered volume in % (at most 80); `apps` the apps
+    /// that count (Windows only; blank: any).
+    pub fn set_mic(&self, mode: String, level: u8, apps: String) -> Res<()> {
+        guard(|| {
+            let mode = from_id("mic mode", &mode)?;
+            self.app.set_mic(mode, level, apps).map_err(failed)
+        })
+    }
+
+    /// The answer to the `mic-ask` question: `lower`, `pause` or `ignore`.
+    pub fn mic_respond(&self, answer: String) -> Res<()> {
+        guard(|| {
+            let answer = from_id("answer", &answer)?;
+            self.app.mic_respond(answer).map_err(failed)
+        })
+    }
+
+    /// The lookup sites in menu order (JSON array of `{id, name}`).
+    pub fn lookup_services(&self) -> Res<String> {
+        guard(|| to_json(&self.app.lookup_services()))
+    }
+
+    /// "Default lookup service": a site's id, or `none`.
+    pub fn set_lookup_service(&self, service: String) -> Res<()> {
+        guard(|| {
+            let service = from_id("lookup service", &service)?;
+            self.app.set_lookup_service(service).map_err(failed)
+        })
+    }
+
+    /// The search URL for `artist` and `title` (the artist alone without a
+    /// title) on `service` (a site's id; the default one when `None`); `None`
+    /// when looking up is switched off.
+    pub fn lookup_url(
+        &self,
+        service: Option<String>,
+        artist: String,
+        title: Option<String>,
+    ) -> Res<Option<String>> {
+        guard(|| {
+            let service = service
+                .map(|id| from_id("lookup service", &id))
+                .transpose()?;
+            self.app
+                .lookup_url(service, &artist, title.as_deref())
+                .map_err(failed)
+        })
+    }
+
+    /// The search URL for the current song on the default service; `None` when
+    /// looking up is switched off.
+    pub fn current_lookup_url(&self) -> Res<Option<String>> {
+        guard(|| self.app.current_lookup_url().map_err(failed))
+    }
 }
 
 /// Where hand-added tracks go.
@@ -783,5 +848,21 @@ mod tests {
     fn bad_json_is_an_invalid_argument() {
         let result: Res<fxmp_app::settings::Settings> = from_json("settings", "{");
         assert!(matches!(result, Err(FxmpError::InvalidArgument { .. })));
+    }
+
+    #[test]
+    fn enum_ids_are_their_saved_names() {
+        use fxmp_app::lookup::Service;
+        use fxmp_app::mic::{Answer, MicMode};
+        assert_eq!(from_id::<Service>("s", "genius").unwrap(), Service::Genius);
+        assert_eq!(from_id::<Service>("s", "none").unwrap(), Service::None);
+        assert_eq!(from_id::<MicMode>("m", "ask").unwrap(), MicMode::Ask);
+        assert_eq!(from_id::<Answer>("a", "ignore").unwrap(), Answer::Ignore);
+        for bad in ["", "Genius", "lastfm\"", "\"x"] {
+            assert!(matches!(
+                from_id::<Service>("s", bad),
+                Err(FxmpError::InvalidArgument { .. })
+            ));
+        }
     }
 }

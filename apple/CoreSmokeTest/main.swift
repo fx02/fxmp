@@ -182,6 +182,47 @@ do {
     try core.mergeGenre(fromKey: "_tag:x", intoDisplay: "Rock")
     check(true, "merge into a known genre")
     check(try core.currentSongText() == nil, "no current song to copy")
+    // Microphone and lookups.
+    try core.setMic(mode: "pause", level: 95, apps: " zoom ")
+    let mic = try core.settings()
+    check(mic.contains("\"mic_duck\":\"pause\"") && mic.contains("\"mic_level\":80") && mic.contains("\"mic_apps\":\"zoom\""),
+          "microphone settings saved, the level at most 80")
+    do {
+        try core.setMic(mode: "loud", level: 20, apps: "")
+        fail("an unknown microphone mode was accepted")
+    } catch FxmpError.InvalidArgument(let message) {
+        check(true, "an unknown microphone mode is refused: \(message)")
+    }
+    try core.micRespond(answer: "ignore")
+    check(true, "a microphone answer with no question open")
+    let services = try core.lookupServices()
+    check(services.hasPrefix(#"[{"id":"lastfm","name":"Last.fm"}"#) && services.contains("genius"), "lookup sites: \(services)")
+    try core.setLookupService(service: "genius")
+    check(try core.settings().contains("\"lookup_service\":\"genius\""), "lookup service saved")
+    check(try core.lookupUrl(service: nil, artist: "AC/DC", title: "T.N.T.") == "https://genius.com/search?q=AC%2FDC%20T.N.T.",
+          "a lookup on the default site")
+    check(try core.lookupUrl(service: "musicbrainz", artist: "Björk", title: nil)
+          == "https://musicbrainz.org/search?type=artist&query=Bj%C3%B6rk", "an artist lookup on a chosen site")
+    do {
+        _ = try core.lookupUrl(service: nil, artist: " ", title: "")
+        fail("an empty lookup was accepted")
+    } catch FxmpError.Failed(let message) {
+        check(true, "nothing to look up: \(message)")
+    }
+    try core.setLookupService(service: "none")
+    check(try core.lookupUrl(service: nil, artist: "A", title: "B") == nil, "no lookup when switched off")
+    do {
+        _ = try core.currentLookupUrl()
+        fail("the current song was looked up with nothing playing")
+    } catch FxmpError.Failed(let message) {
+        check(true, "no current song to look up: \(message)")
+    }
+    do {
+        try core.setLookupService(service: "altavista")
+        fail("an unknown lookup site was accepted")
+    } catch FxmpError.InvalidArgument(let message) {
+        check(true, "an unknown lookup site is refused: \(message)")
+    }
     try core.setRestoreRate(on: false)
     check(try core.settings().contains("\"restore_rate\":false"), "restore rate saved")
     let reset = try core.resetSettings(forgetServers: false)

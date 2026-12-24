@@ -8,10 +8,12 @@ use std::sync::Arc;
 use fxmp_core::{LibraryId, TrackId};
 
 use crate::api::{
-    self, AddAt, Album, AlbumTrack, BannedTrack, CmdResult, ExportHint, Exported, Genre, LibraryInfo,
-    UnreadableRow,
+    self, AddAt, Album, AlbumTrack, BannedTrack, CmdResult, ExportHint, Exported, Genre,
+    LibraryInfo, LookupServiceInfo, UnreadableRow,
 };
 use crate::connection::{ConnStatus, StatusPayload};
+use crate::lookup::Service;
+use crate::mic::{Answer, MicMode};
 use crate::playlist::{PlaylistFacets, PlaylistPage, QueueFilter};
 use crate::settings::{Library, ServerConfig, Settings};
 use crate::state::{AppState, NowPlaying, Platform, PositionPayload, ScanStatus};
@@ -349,5 +351,43 @@ impl App {
     /// nothing is loaded.
     pub fn current_song_text(&self) -> CmdResult<Option<String>> {
         api::current_song_text(&self.state)
+    }
+
+    /// "While the microphone is in use": what happens, the lowered volume (in %)
+    /// and the apps that count (Windows; blank: any).
+    pub fn set_mic(&self, mode: MicMode, level: u8, apps: String) -> CmdResult<()> {
+        api::set_mic(&self.state, mode, level, apps)
+    }
+
+    /// The answer to the "Microphone in use" question (`mic-ask`).
+    pub fn mic_respond(&self, answer: Answer) -> CmdResult<()> {
+        api::mic_respond(&self.state, answer)
+    }
+
+    /// "Default lookup service".
+    pub fn set_lookup_service(&self, service: Service) -> CmdResult<()> {
+        api::set_lookup_service(&self.state, service)
+    }
+
+    /// The lookup sites, in menu order.
+    pub fn lookup_services(&self) -> Vec<LookupServiceInfo> {
+        api::lookup_services()
+    }
+
+    /// The search URL for `artist` and `title` (the artist alone without a
+    /// title) on `service` (the default one when `None`); `None` when looking up
+    /// is switched off.
+    pub fn lookup_url(
+        &self,
+        service: Option<Service>,
+        artist: &str,
+        title: Option<&str>,
+    ) -> CmdResult<Option<String>> {
+        api::lookup_url(&self.state, service, artist, title)
+    }
+
+    /// The search URL for the current song on the default service.
+    pub fn current_lookup_url(&self) -> CmdResult<Option<String>> {
+        api::current_lookup_url(&self.state)
     }
 }
