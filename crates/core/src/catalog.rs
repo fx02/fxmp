@@ -131,6 +131,14 @@ pub struct GenreCount {
     pub count: usize,
 }
 
+/// A merge the user made: the tracks of genre `from` count as `into`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GenreRule {
+    pub from_key: String,
+    pub from: String,
+    pub into: String,
+}
+
 /// Stable key for a genre selection: sorted keys joined by `|`, empty → `*`.
 pub fn selection_key(genre_keys: &[String]) -> String {
     if genre_keys.is_empty() {
@@ -1524,6 +1532,48 @@ impl Catalog {
         self.rebuild_genres()
     }
 
+    /// The merges, by the name of the genre that was merged.
+    pub fn genre_rules(&self) -> Result<Vec<GenreRule>> {
+        let rules: Vec<(String, String)> = self
+            .conn
+            .prepare("SELECT from_key, to_display FROM genre_rules")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        // A name that is no known genre is only in the tags.
+        let mut tag_names: HashMap<String, String> = HashMap::new();
+        if rules.iter().any(|(key, _)| known_genre(key).is_none()) {
+            let mut raw = self.conn.prepare(
+                "SELECT DISTINCT raw_genre FROM tracks WHERE raw_genre IS NOT NULL ORDER BY 1",
+            )?;
+            for tags in raw.query_map([], |r| r.get::<_, String>(0))? {
+                for name in split_genres(&tags?) {
+                    tag_names.entry(genre_key(&name)).or_insert(name);
+                }
+            }
+        }
+        let mut list: Vec<GenreRule> = rules
+            .into_iter()
+            .map(|(from_key, into)| GenreRule {
+                from: known_genre(&from_key)
+                    .map(|g| g.display)
+                    .or_else(|| tag_names.remove(&from_key))
+                    .unwrap_or_else(|| from_key.clone()),
+                from_key,
+                into,
+            })
+            .collect();
+        list.sort_by_key(|r| r.from.to_lowercase());
+        Ok(list)
+    }
+
+    /// Takes a merge back: its tracks get the genres of their own tags again
+    /// (kept in `raw_genre`, so nothing is read from the files).
+    pub fn remove_genre_rule(&self, from_key: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM genre_rules WHERE from_key=?1", [from_key])?;
+        self.rebuild_genres()
+    }
+
     pub fn last_first(&self, selection_key: &str) -> Result<Option<TrackId>> {
         Ok(self
             .conn
@@ -1822,6 +1872,42 @@ mod tests {
         }
         assert_eq!(count_of(&c, "house"), None);
         assert_eq!(count_of(&c, "electronic"), Some(3));
+    }
+
+    #[test]
+    fn removing_a_merge_gives_the_tracks_their_own_genres_back() {
+        let c = Catalog::open_in_memory().unwrap();
+        let deep = add(&c, "a.mp3", Some("Deep House"));
+        let both = add(&c, "b.mp3", Some("House; Trance"));
+        let klapa = add(&c, "c.mp3", Some("Klapa"));
+        let own = add(&c, "d.mp3", Some("Electronic"));
+        c.add_genre_rule("house", "Electronic").unwrap();
+        c.add_genre_rule("_tag:klapa", "Folk").unwrap();
+        // Listed by name, a tag as it is written in the files.
+        let merge = |key: &str, from: &str, into: &str| GenreRule {
+            from_key: key.into(),
+            from: from.into(),
+            into: into.into(),
+        };
+        assert_eq!(
+            c.genre_rules().unwrap(),
+            vec![
+                merge("house", "House", "Electronic"),
+                merge("klapa", "Klapa", "Folk"),
+            ]
+        );
+        c.remove_genre_rule("house").unwrap();
+        assert_eq!(c.track_genres(deep).unwrap(), vec!["House"]);
+        let mut found = c.track_genres(both).unwrap();
+        found.sort();
+        assert_eq!(found, vec!["House", "Trance"]);
+        assert_eq!(c.track_genres(own).unwrap(), vec!["Electronic"]);
+        assert_eq!(count_of(&c, "electronic"), Some(1));
+        // The other merge stays.
+        assert_eq!(c.track_genres(klapa).unwrap(), vec!["Folk"]);
+        c.remove_genre_rule("klapa").unwrap();
+        assert_eq!(c.track_genres(klapa).unwrap(), vec!["Klapa"]);
+        assert!(c.genre_rules().unwrap().is_empty());
     }
 
     #[test]

@@ -43,6 +43,14 @@ pub struct Genre {
     pub count: usize,
 }
 
+/// A genre merge: tracks of `from` count as `into`.
+#[derive(Debug, Clone, Serialize)]
+pub struct GenreMerge {
+    pub from_key: String,
+    pub from: String,
+    pub into: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct BannedTrack {
     pub id: TrackId,
@@ -1348,6 +1356,27 @@ pub fn merge_genre(st: &AppState, from_key: String, into_display: String) -> Cmd
     // playback and other queries are not held up.
     st.writer
         .call(move |c| c.add_genre_rule(&from_key, &into))
+        .map_err(db_err)?;
+    st.emit("genres-changed", ());
+    Ok(())
+}
+
+pub fn list_merges(st: &AppState) -> CmdResult<Vec<GenreMerge>> {
+    let rules = lock(&st.query).genre_rules().map_err(db_err)?;
+    Ok(rules
+        .into_iter()
+        .map(|r| GenreMerge {
+            from_key: r.from_key,
+            from: r.from,
+            into: r.into,
+        })
+        .collect())
+}
+
+/// Takes a merge back: the tracks get their own genre again; emits `genres-changed`.
+pub fn unmerge_genre(st: &AppState, from_key: String) -> CmdResult<()> {
+    st.writer
+        .call(move |c| c.remove_genre_rule(&from_key))
         .map_err(db_err)?;
     st.emit("genres-changed", ());
     Ok(())

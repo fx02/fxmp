@@ -225,6 +225,10 @@ do {
     }
     try core.mergeGenre(fromKey: "_tag:x", intoDisplay: "Rock")
     check(true, "merge into a known genre")
+    let merges = try core.merges()
+    check(merges.contains("\"from_key\":\"x\"") && merges.contains("\"into\":\"Rock\""), "the merge is listed: \(merges)")
+    try core.unmergeGenre(fromKey: "x")
+    check(try core.merges() == "[]", "the merge is taken back")
     check(try core.currentSongText() == nil, "no current song to copy")
     // Microphone and lookups.
     try core.setMic(mode: "pause", level: 95, apps: " zoom ")

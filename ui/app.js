@@ -256,6 +256,7 @@ function showTab(name) {
   if (name === "settings") {
     loadDevices();
     loadBanned();
+    loadMerges();
     loadLibraries();
   }
 }
@@ -2224,6 +2225,32 @@ async function loadBanned() {
   $("banned-empty").hidden = rows.length > 0;
 }
 
+/** The genre merges, each with Remove. */
+async function loadMerges() {
+  const rows = await run("list_merges");
+  if (!rows) return;
+  $("merge-list").replaceChildren(
+    ...rows.map((row) => {
+      const label = `${row.from} → ${row.into}`;
+      const button = el("button", { textContent: t("libraries.remove") });
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await invoke("unmerge_genre", { from_key: row.from_key });
+          toast(t("settings.merge_removed", { from: row.from }));
+        } catch (e) {
+          toast(String(e));
+        }
+        loadMerges();
+      });
+      return el("li", {}, el("span", { className: "name", textContent: label, title: label }), button);
+    }),
+  );
+  $("merge-empty").hidden = rows.length > 0;
+}
+
+const loadMergesSoon = debounce(loadMerges, 500);
+
 // ---------- language ----------
 
 /** Loads the texts of `lang` and applies them to the static markup. */
@@ -2274,6 +2301,7 @@ function rerender() {
   if (state.tab === "settings") {
     loadDevices();
     loadBanned();
+    loadMerges();
   }
 }
 
@@ -2560,6 +2588,7 @@ async function init() {
       pl.facetsFor = "";
       state.artistsStale = true;
       if (state.tab === "artists") reloadArtists();
+      if (state.tab === "settings") loadMergesSoon();
     }),
     listen("track-skipped", (e) => console.info("skipped:", e.payload)),
     listen("unreadable-changed", () => refreshUnreadable()),

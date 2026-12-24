@@ -159,6 +159,8 @@ pub fn run() {
             commands::list_banned,
             commands::unban,
             commands::merge_genre,
+            commands::list_merges,
+            commands::unmerge_genre,
             commands::known_genres,
             commands::get_locale,
             commands::list_languages,

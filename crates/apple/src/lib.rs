@@ -737,6 +737,16 @@ impl FxmpCore {
         guard(|| self.app.merge_genre(from_key, into_display).map_err(failed))
     }
 
+    /// The genre merges (JSON array of `GenreMerge`).
+    pub fn merges(&self) -> Res<String> {
+        guard(|| to_json(&self.app.merges().map_err(failed)?))
+    }
+
+    /// Takes the merge of genre `from_key` back.
+    pub fn unmerge_genre(&self, from_key: String) -> Res<()> {
+        guard(|| self.app.unmerge_genre(from_key).map_err(failed))
+    }
+
     /// The unreadable files (JSON array of `UnreadableRow`).
     pub fn unreadable(&self) -> Res<String> {
         guard(|| to_json(&self.app.unreadable().map_err(failed)?))

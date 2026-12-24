@@ -297,6 +297,13 @@ struct BannedTrack: Decodable {
     let relPath: String
 }
 
+/// A genre merge (`GenreMerge`).
+struct GenreMerge: Decodable, Equatable {
+    let fromKey: String
+    let from: String
+    let into: String
+}
+
 /// Suggestions for the export dialog (`ExportHint`).
 struct ExportHint: Decodable {
     let fileStem: String

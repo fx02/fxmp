@@ -19,8 +19,8 @@ use crate::playlist::{PlaylistFacets, PlaylistPage, QueueFilter};
 use crate::settings::{Library, ServerConfig, Settings};
 use crate::state::{self, lock, NowPlaying, PositionPayload, ScanStatus};
 use api::{
-    AddAt, Album, AlbumTrack, BannedTrack, ExportHint, Exported, Genre, LibraryInfo,
-    LookupServiceInfo, UnreadableRow,
+    AddAt, Album, AlbumTrack, BannedTrack, ExportHint, Exported, Genre, GenreMerge,
+    LibraryInfo, LookupServiceInfo, UnreadableRow,
 };
 
 /// Runs `f` on a new thread and waits for it without blocking the caller's thread.
@@ -332,6 +332,16 @@ pub async fn merge_genre(app: AppHandle, from_key: String, into_display: String)
         api::merge_genre(st, from_key, into_display)
     })
     .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_merges(app: AppHandle) -> CmdResult<Vec<GenreMerge>> {
+    run(app, |_, st| api::list_merges(st)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn unmerge_genre(app: AppHandle, from_key: String) -> CmdResult<()> {
+    run(app, move |_, st| api::unmerge_genre(st, from_key)).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

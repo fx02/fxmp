@@ -128,6 +128,8 @@ let banned = try! JSON.decode([BannedTrack].self, """
 """)
 expect(Texts.bannedLabel(banned[0]), "Rock/x.mp3", "an untagged banned track shows its path")
 expect(Texts.bannedLabel(banned[1]), "A – T (1990)", "a banned track's label")
+let merges = try! JSON.decode([GenreMerge].self, #"[{"from_key":"house","from":"House","into":"Electronic"}]"#)
+expect("\(merges[0].fromKey) \(merges[0].from) \(merges[0].into)", "house House Electronic", "a genre merge decodes")
 let hint = try! JSON.decode(ExportHint.self, #"{"file_stem":"Rock","music_folder":"F/MP3/","default_dir":null}"#)
 expect("\(hint.fileStem) \(hint.musicFolder) \(hint.defaultDir == nil)", "Rock F/MP3/ true", "export hint decodes")
 var utc = Calendar(identifier: .gregorian)
