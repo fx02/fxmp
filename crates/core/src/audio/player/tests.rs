@@ -1552,9 +1552,13 @@ fn network_failures_wait_before_the_next_track() {
     };
     let t = Instant::now();
     h.play(vec![offline(1), offline(2), tone(3, 500)]);
-    h.wait("skip of 1", 5, |e| matches!(e, Event::TrackSkipped { id: 1, .. }));
+    h.wait("skip of 1", 5, |e| {
+        matches!(e, Event::TrackSkipped { id: 1, .. })
+    });
     let first = t.elapsed();
-    h.wait("skip of 2", 5, |e| matches!(e, Event::TrackSkipped { id: 2, .. }));
+    h.wait("skip of 2", 5, |e| {
+        matches!(e, Event::TrackSkipped { id: 2, .. })
+    });
     assert!(
         t.elapsed() - first >= Duration::from_millis(900),
         "second failure came {:?} after the first",
@@ -1639,5 +1643,71 @@ fn a_track_paused_inside_its_crossfade_does_not_advance() {
         vec![1, 2],
         "paused, nothing advances: {:?}",
         h.seen
+    );
+}
+
+/// A 6 s track (500 Hz, then 1500 Hz from 3 s).
+fn short_step(id: TrackId) -> PlayItem {
+    PlayItem {
+        rel_path: "fixtures-audio/step.flac".into(),
+        ..tone(id, 500)
+    }
+}
+
+/// A track shorter than the crossfade is not faded out from its start: the
+/// crossfade is capped at half of its length, so its first half plays alone at
+/// full level and only its second half overlaps the next track.
+#[test]
+fn a_track_shorter_than_the_crossfade_plays_its_first_half_alone() {
+    let mut h = Harness::new(Opts::default());
+    h.player.send(Command::SetCrossfade {
+        enabled: true,
+        secs: 10,
+    });
+    h.play(vec![short_step(1), tone(2, 2500)]);
+    h.wait("idle", 60, |e| *e == Event::Idle);
+    let out = left(&h.output());
+    let rate = RATE as usize;
+    let first_half = &out[rate / 2..rate * 5 / 2];
+    assert!(
+        amplitude(first_half, 500) > AMP * 0.8,
+        "the short track starts at full level: {}",
+        amplitude(first_half, 500)
+    );
+    assert!(
+        amplitude(first_half, 2500) < AMP * 0.02,
+        "the next track has not started yet: {}",
+        amplitude(first_half, 2500)
+    );
+    let window = 480;
+    let both = spectrum(&out, window)
+        .iter()
+        .filter(|a| (a[0] > AMP * 0.02 || a[1] > AMP * 0.02) && a[2] > AMP * 0.02)
+        .count();
+    let secs = both as f32 * window as f32 / RATE as f32;
+    assert!((secs - 3.0).abs() <= 0.2, "the tracks overlap for {secs} s");
+}
+
+/// The cap also holds for a short next track: it does not fade in for longer
+/// than half of itself.
+#[test]
+fn a_short_next_track_caps_the_crossfade_into_it() {
+    let mut h = Harness::new(Opts::default());
+    h.player.send(Command::SetCrossfade {
+        enabled: true,
+        secs: 10,
+    });
+    h.play(vec![tone(1, 2500), short_step(2), tone(3, 3500)]);
+    h.wait("idle", 60, |e| *e == Event::Idle);
+    let out = left(&h.output());
+    let window = 480;
+    let both = spectrum(&out, window)
+        .iter()
+        .filter(|a| a[2] > AMP * 0.02 && (a[0] > AMP * 0.02 || a[1] > AMP * 0.02))
+        .count();
+    let secs = both as f32 * window as f32 / RATE as f32;
+    assert!(
+        (secs - 3.0).abs() <= 0.2,
+        "the first two tracks overlap for {secs} s"
     );
 }
