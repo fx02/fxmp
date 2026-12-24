@@ -1800,10 +1800,16 @@ function renderSettings(s) {
   $("mic-duck").value = s.mic_duck || "lower";
   $("mic-level").value = s.mic_level;
   $("mic-level-label").textContent = t("settings.mic_level", { n: s.mic_level });
+  enableMicLevel();
   $("mic-apps").value = s.mic_apps || "";
   renderLookupServices();
   $("volume").value = Math.round(s.volume * 100);
   fill($("volume"));
+}
+
+/** Only lowering (at once, or as an answer) uses the level. */
+function enableMicLevel() {
+  $("mic-level").disabled = !["lower", "ask"].includes($("mic-duck").value);
 }
 
 function renderLookupServices() {
@@ -2453,7 +2459,9 @@ function wire() {
   });
   for (const id of ["pl-year-from", "pl-year-to", "pl-unknown-year"]) $(id).addEventListener("change", applyFilter);
   $("pl-current").addEventListener("click", () => {
-    if (!scrollToCurrent()) toast(t("err.nothing_playing"));
+    // With a filter: it is cleared, and the list then shows the current track.
+    if (pl.filter && (!pl.meta || pl.meta.current_index !== null)) clearFilters();
+    else if (!scrollToCurrent()) toast(t("err.nothing_playing"));
   });
   $("pl-list").addEventListener("click", onPlaylistClick);
   $("pl-list").addEventListener("contextmenu", onPlaylistMenu);
@@ -2503,6 +2511,7 @@ function wire() {
       apps: $("mic-apps").value,
     };
     if (state.settings) Object.assign(state.settings, { mic_duck: mic.mode, mic_level: mic.level, mic_apps: mic.apps });
+    enableMicLevel();
     run("set_mic", mic);
   };
   $("mic-duck").addEventListener("change", sendMic);

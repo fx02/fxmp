@@ -20,6 +20,8 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var editButton: NSButton!
     private var removeButton: NSButton!
     private var testButton: NSButton!
+    private var scanButton: NSButton!
+    private let scanLabel = UI.wrapping(fillsWidth: true)
     private let testLabel = UI.wrapping(fillsWidth: true)
     private let languagePopup = NSPopUpButton()
     private var editor: LibraryEditor?
@@ -62,9 +64,11 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             self?.updateButtons()
         }
         model.observe(self, [.settings]) { [weak self] in self?.showSettings() }
+        model.observe(self, [.scan]) { [weak self] in self?.showScan() }
         model.observe(self, [.banned]) { [weak self] in self?.loadBanned() }
         model.observe(self, [.genres, .cleared]) { [weak self] in self?.loadMerges() }
         showSettings()
+        showScan()
         loadDevices()
         loadBanned()
         loadMerges()
@@ -102,9 +106,9 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         editButton = UI.button(t("libraries.edit"), self, #selector(editSelected))
         removeButton = UI.button(t("libraries.remove"), self, #selector(removeSelected))
         testButton = UI.button(t("settings.test"), self, #selector(testSelected))
-        let refresh = UI.button(t("settings.refresh"), self, #selector(refresh))
+        scanButton = UI.button(t("settings.refresh"), self, #selector(scanPressed))
         let addRow = UI.row([addSmb, addLocal])
-        let buttons = UI.row([editButton, removeButton, testButton, refresh])
+        let buttons = UI.row([editButton, removeButton, testButton, scanButton])
 
         // Playback
         devicePopup.target = self
@@ -148,7 +152,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         // General
         notifyBox = UI.checkbox(t("settings.notify"), self, #selector(notifyChanged))
         autostartBox = UI.checkbox(t("settings.autostart"), self, #selector(autostartChanged))
-        closeToTrayBox = UI.checkbox(t("settings.close_to_tray"), self, #selector(closeToTrayChanged))
+        closeToTrayBox = UI.checkbox(t("settings.close_to_menu_bar"), self, #selector(closeToTrayChanged))
         for style in SliderStyle.allCases {
             sliderStylePopup.addItem(withTitle: t(style.labelKey))
             sliderStylePopup.lastItem?.representedObject = style.rawValue
@@ -207,7 +211,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let dangerRow = UI.row([reset, clear])
 
         let views: [NSView] = [
-            heading("libraries.title"), note, scroll, addRow, buttons, testLabel,
+            heading("libraries.title"), note, scroll, addRow, buttons, scanLabel, testLabel,
             sectionGap(), heading("settings.playback"), deviceRow, crossfadeRow, normalizeBox, speakersBox, restoreRateBox,
             resumeBox, micRow, micLevelRow,
             sectionGap(), heading("settings.general"), notifyBox, autostartBox, closeToTrayBox, sliderRow, skinRow, lookupRow,
@@ -217,7 +221,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             sectionGap(), dangerTitle, dangerRow,
         ]
         let column = UI.column(views)
-        for view in [note, scroll, testLabel, bannedScroll, bannedEmpty, mergesNote, mergeScroll, mergesEmpty] as [NSView] {
+        for view in [note, scroll, scanLabel, testLabel, bannedScroll, bannedEmpty, mergesNote, mergeScroll, mergesEmpty] as [NSView] {
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
         for box in [crossfadeBox, normalizeBox, speakersBox, restoreRateBox, resumeBox, notifyBox, autostartBox, closeToTrayBox] {
@@ -316,12 +320,15 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let mode = s.micDuck ?? "lower"
         micPopup.select(micPopup.itemArray.first { $0.representedObject as? String == mode })
         micLevelSlider.integerValue = s.micLevel ?? 20
+        // Only lowering (at once, or as an answer) uses the level.
+        micLevelSlider.isEnabled = mode == "lower" || mode == "ask"
         showMicLevel()
         fillLookupServices()
     }
 
     private func showMicLevel() {
         micLevelLabel.stringValue = t("settings.mic_level", ["n": micLevelSlider.integerValue])
+        micLevelLabel.textColor = micLevelSlider.isEnabled ? .labelColor : .disabledControlTextColor
     }
 
     /// The sites, then "None (a click opens nothing)".
@@ -570,7 +577,16 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         })
     }
 
-    @objc private func refresh() { model.startScan() }
+    /// Refresh library, or Cancel while it runs, with the scan's progress (as in Genres).
+    @objc private func scanPressed() {
+        if model.scanning { model.cancelScan() } else { model.startScan() }
+    }
+
+    private func showScan() {
+        scanButton.title = model.scanning ? t("common.cancel") : t("settings.refresh")
+        scanLabel.stringValue = model.scanText
+        scanLabel.isHidden = model.scanText.isEmpty
+    }
 
     @objc private func toggleEnabled(_ sender: NSButton) {
         let row = table.row(for: sender)

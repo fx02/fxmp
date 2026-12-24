@@ -61,7 +61,7 @@ button {
   white-space: nowrap;
 }
 button:hover:not(:disabled) { background: var(--hover); }
-button:disabled { opacity: 0.45; }
+button:disabled, input[type="range"]:disabled { opacity: 0.45; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 

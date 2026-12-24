@@ -255,14 +255,23 @@ final class AppModel {
         let track = Texts.trackLabel(artist: np.artist, title: np.title, year: np.year)
         guard UI.confirm(t("menu.ban_title", ["track": track]), t("menu.ban_text"),
                          ok: t("menu.ban"), cancel: t("common.cancel"), window: nil) else { return }
-        run({ try $0.banCurrent() }, done: { self.bannedChanged() })
+        ban(track)
     }
 
     /// Bans the playing track without a question (the menu bar item's Ban track,
-    /// as the Tauri tray).
+    /// as the Tauri tray); a notification tells which one, as the window may be closed.
     func banCurrentNow() {
-        guard nowPlaying != nil else { return }
-        run({ try $0.banCurrent() }, done: { self.bannedChanged() })
+        guard let np = nowPlaying else { return }
+        let track = Texts.trackLabel(artist: np.artist, title: np.title, year: np.year)
+        ban(track) { Sink.deliver(title: self.t("player.banned", ["track": track]), body: "") }
+    }
+
+    private func ban(_ track: String, done: @escaping () -> Void = {}) {
+        run({ try $0.banCurrent() }, done: {
+            self.bannedChanged()
+            self.toast(self.t("player.banned", ["track": track]))
+            done()
+        })
     }
 
     /// Runs `play`, which replaces the playlist; asks first when tracks added by

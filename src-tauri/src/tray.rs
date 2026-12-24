@@ -468,7 +468,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             next_now(st);
             Ok(())
         }),
-        ID_BAN => spawn_action(app, "ban", |_, st| ban_current_now(st)),
+        ID_BAN => spawn_action(app, "ban", |_, st| ban_and_tell(st)),
         ID_LOOKUP => spawn_action(app, "look up", |app, st| lookup::open_current(app, st)),
         ID_COPY => spawn_action(app, "copy", |app, st| copy_current(app, st)),
         ID_SHOW => show_main_window(app),
@@ -498,6 +498,18 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             }
         }
     }
+}
+
+/// Bans the playing track at once; a notification tells which one (the window may
+/// be closed).
+fn ban_and_tell(st: &AppState) -> Result<(), String> {
+    let track = fxmp_app::api::current_song_text(st)?;
+    ban_current_now(st)?;
+    if let Some(track) = track {
+        st.host
+            .notify(&i18n::tf("player.banned", &[("track", &track)]), "");
+    }
+    Ok(())
 }
 
 /// Asks before a playlist with tracks added by hand is replaced (not on the main
