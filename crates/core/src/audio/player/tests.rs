@@ -1571,3 +1571,73 @@ fn network_failures_wait_before_the_next_track() {
     );
     assert_eq!(h.calls().first(), Some(&Call::Failed(1, "unreachable")));
 }
+
+/// A cued track with less left than the crossfade (a short track, or a position restored
+/// near the end) is already at its crossfade point: paused, it must stay where it is, and
+/// so must every track after it.
+#[test]
+fn a_paused_track_shorter_than_the_crossfade_does_not_advance() {
+    let mut h = Harness::new(Opts {
+        paced: true,
+        ..Default::default()
+    });
+    h.player.send(Command::SetCrossfade {
+        enabled: true,
+        secs: 5,
+    });
+    let provider = FakeProvider {
+        items: vec![at(1, 500, 17_000), at(2, 1500, 17_000), at(3, 2500, 17_000)].into(),
+        calls: h.calls.clone(),
+    };
+    h.player.send(Command::Cue(Box::new(provider)));
+    h.wait("cued", 5, |e| *e == Event::TrackStarted { id: 1 });
+    std::thread::sleep(Duration::from_millis(1_500));
+    while let Ok(e) = h.events.try_recv() {
+        h.seen.push(e);
+    }
+    assert_eq!(
+        h.started(),
+        vec![1],
+        "paused, nothing advances: {:?}",
+        h.seen
+    );
+    assert!(
+        h.calls().is_empty(),
+        "nothing reported as played: {:?}",
+        h.calls()
+    );
+    assert!(h.output().is_empty(), "nothing plays while cued");
+    h.player.send(Command::TogglePause);
+    h.wait("playing", 5, |e| *e == Event::Paused(false));
+    h.wait("second", 10, |e| *e == Event::TrackStarted { id: 2 });
+    std::thread::sleep(Duration::from_millis(400));
+    let heard = |x: &[f32]| x.iter().any(|v| v.abs() > AMP * 0.5);
+    assert!(heard(&h.output()), "the cued track is heard after resume");
+}
+
+/// Pausing during the last seconds of a track (within the crossfade) keeps the pause.
+#[test]
+fn a_track_paused_inside_its_crossfade_does_not_advance() {
+    let mut h = Harness::new(Opts {
+        paced: true,
+        ..Default::default()
+    });
+    h.player.send(Command::SetCrossfade {
+        enabled: true,
+        secs: 5,
+    });
+    h.play(vec![at(1, 500, 13_000), tone(2, 1500), tone(3, 2500)]);
+    h.wait("crossfade", 10, |e| *e == Event::TrackStarted { id: 2 });
+    h.player.send(Command::Pause);
+    h.wait("paused", 5, |e| *e == Event::Paused(true));
+    std::thread::sleep(Duration::from_millis(1_000));
+    while let Ok(e) = h.events.try_recv() {
+        h.seen.push(e);
+    }
+    assert_eq!(
+        h.started(),
+        vec![1, 2],
+        "paused, nothing advances: {:?}",
+        h.seen
+    );
+}
