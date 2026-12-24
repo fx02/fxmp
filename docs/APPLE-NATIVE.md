@@ -378,15 +378,27 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 - Copy current song ("Artist – Title (Year)" on the clipboard): in the Player
   menu, the menu bar item and the player's context menu (which also bans the
   track).
-- The menu bar item shows the track and has play/pause, next, previous, copy
-  current song, show window and quit; media keys, Control Center and the Touch Bar work through
+- The menu bar item (the Tauri tray's ⏭ template icon, the track in its
+  tooltip) works as the Tauri tray: a click is Play/Pause once the
+  double-click window has passed (the system's double-click interval,
+  0.25–0.4 s), a double click is Next and never also pauses
+  (`TrayClicks` in `Sources/Logic/TrayMenu.swift`, ported from
+  `crates/app/src/tray_click.rs`), and a right click or a Control-click opens
+  the menu in the tray's order and words: the track, Pause/Resume, Previous,
+  Next, Ban track (at once, without a question, as the tray), Look up current
+  song, Copy current song, Genre (All, the 30 largest known genres, then the
+  last selection), Volume, Output (System default, every device, a saved one
+  that is not connected; read again each time the menu opens), Show window,
+  Quit and the version. Volume is not the tray's list of steps but a slider
+  in the menu (`VolumeMenuView`: "Volume" and the percentage over a
+  `StyledSlider` in the chosen slider style; the volume follows while it is
+  dragged, the menu stays open, and the menu is not rebuilt under it).
+  Media keys, Control Center and the Touch Bar work through
   `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter`. The log is
   `~/Library/Logs/hr.pvt.fxmp/fxmp.log`, the Tauri app's. SIGTERM
   quits like Cmd+Q (playlist and settings saved).
 
-Not carried over from the Tauri app on macOS: the menu bar icon's click to
-pause and double click to skip (the native item opens its menu), and that
-menu's Ban, Genre, Volume and Output entries; the portable `fxmp-data` folder.
+Not carried over from the Tauri app on macOS: the portable `fxmp-data` folder.
 Not done yet: the iOS app,
 the Metal visualization and distribution (signing, notarization) are the
 next steps (see "Order of work").
@@ -417,7 +429,8 @@ or paused (the pause or the play symbol),
 `mic` and `mini-mic` — the player or the mini player with the microphone
 question open, `track-menu` and `lookup-menu` — the player's track menu or
 its "Look up on" sites opened, `settings-mic` — Settings at the microphone
-setting)
+setting, `tray-menu` — the menu bar item's menu opened, in the look of
+`FXMP_NATIVE_APPEARANCE`)
 to open a view for a screenshot, `FXMP_NATIVE_APPEARANCE` (`light`, `dark`)
 and `FXMP_NATIVE_SLIDER_STATE` (`hover`, `pressed`: every styled slider drawn
 so). On a throwaway data folder no window size or place is remembered. A

@@ -296,7 +296,7 @@
   "settings.lookup_none": "Ništa (klik ne otvara ništa)",
   "tray.volume": "Glasnoća",
   "tray.volume_step": "{n} %",
-  "tray.output": "Izlaz",
+  "tray.output": "Izlazni uređaj",
   "tray.lookup_current": "Potraži trenutnu pjesmu",
   "tray.copy_current": "Kopiraj trenutnu pjesmu",
   "settings.about": "O aplikaciji",

@@ -21,7 +21,7 @@ apps stay as they are.
    ```
 
 3. Start the app. Its icon (a white play triangle over "fxmp") appears in the
-   Dock, and ♫ in the menu bar.
+   Dock, and ⏭ in the menu bar.
 
 **Updating from 0.1.x (the earlier app):** quit fxmp (Cmd+Q, or Quit in its
 menu bar menu), then drag the new app over the old one in `Applications`. The
@@ -99,11 +99,11 @@ show it; the macOS app has the same views (Genres, Playlist, Artists,
 Unreadable, Settings in tabs below the player) and settings, with these
 differences:
 
-- **Menu bar item** (♫, the track in its tooltip): a click opens its menu: the
-  current track, Pause/Resume, Next, Previous, Look up current song, Copy
-  current song, Show window and Quit. It has no click-to-pause or
-  double-click-to-skip, and no Ban, Genre, Volume or Output entries (those
-  are in the window).
+- **Menu bar item** (⏭, the track in its tooltip): works as the Windows tray
+  icon below (a click pauses or resumes, a double click skips, the same menu),
+  with a right click or a Control-click opening the menu. Its Volume is a
+  slider in the menu itself (with the percentage; the music follows while you
+  drag), and Ban there bans at once, without the window's question.
 - **About** is in the app menu (fxmp → About fxmp), with the version, the
   build and the link to the source; **Settings…** (Cmd+,) opens the Settings
   tab. The Player menu has Pause/Resume (Cmd+P), Next (Cmd+→), Previous
@@ -359,15 +359,14 @@ server's address), an **On** switch and (except the main one) **Remove**:
 - **Notifications** (if turned on) show "Artist – Title" and the year, with no
   picture. macOS always draws the app's icon on a notification; an app cannot
   remove it.
-- Tray icon (Windows; the macOS app's menu bar item: see
-  [The macOS app](#the-macos-app)):
+- Tray icon (Windows) and menu bar item (macOS):
   - **one left click = pause/resume**, **double click = next track** (a double
     click never also pauses). To tell the two apart, the pause waits for the
     double-click time to pass: the system double-click interval, max 0.4 s
     (0.4 s on a default Mac; shorter if System Settings → Mouse/Trackpad →
     Double-click speed is faster; on Windows the system double-click time,
     0.25–0.9 s). So a single click reacts that much later than before.
-  - Right click opens the menu: the current track; Pause, Previous, Next, Ban;
+  - Right click (on a Mac also Control-click) opens the menu: the current track; Pause, Previous, Next, Ban;
     **Look up current song** (on the default lookup site) and **Copy current
     song** ("Artist – Title (Year)"); Genre; **Volume** (0–100 % in steps of
     10, the current value checked, kept in step with the window's slider);

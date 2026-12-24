@@ -248,6 +248,19 @@ final class AppModel {
         run({ try $0.banCurrent() }, done: { self.bannedChanged() })
     }
 
+    /// Bans the playing track without a question (the menu bar item's Ban track,
+    /// as the Tauri tray).
+    func banCurrentNow() {
+        guard nowPlaying != nil else { return }
+        run({ try $0.banCurrent() }, done: { self.bannedChanged() })
+    }
+
+    /// Plays the genres `keys` (every genre when empty); the saved last
+    /// selection follows.
+    func playGenres(_ keys: [String]) {
+        run({ try $0.playGenres(keys: keys) }, done: { self.reloadSettings() })
+    }
+
     // MARK: tracks by hand
 
     /// "Artist – Title (Year)" on the clipboard, with a short message.

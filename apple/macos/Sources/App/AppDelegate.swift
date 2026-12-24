@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             #if DEBUG
             // For screenshots: FXMP_NATIVE_APPEARANCE=light|dark, and FXMP_NATIVE_SHOW=genres|playlist|
             // playlist-all|artists|artists-open|unreadable|settings|settings-end|editor|local|about|
-            // player|mini|mini-empty|playing|mini-playing|paused|mini-paused|mic|mini-mic|track-menu|lookup-menu|settings-mic.
+            // player|mini|mini-empty|playing|mini-playing|paused|mini-paused|mic|mini-mic|track-menu|lookup-menu|settings-mic|tray-menu.
             let environment = ProcessInfo.processInfo.environment
             if #available(macOS 10.14, *), let look = environment["FXMP_NATIVE_APPEARANCE"] {
                 NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
@@ -125,6 +125,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let lookUp = environment["FXMP_NATIVE_SHOW"] == "lookup-menu"
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { window.popUpTrackMenu(lookUp: lookUp) }
             case "settings-mic"?: window.showSettingsMicrophone()
+            case "tray-menu"?:
+                showPausedTrack(model)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.statusItem?.openMenu() }
             case "playlist"?: window.selectTab(.playlist)
             case "artists"?: window.selectTab(.artists)
             case "artists-open"?: window.showArtistsOpened()

@@ -69,6 +69,8 @@ plutil -lint "$app/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 cp ui/locales/en.json ui/locales/hr.json "$app/Contents/Resources/locales/"
 cp src-tauri/icons/icon.icns "$app/Contents/Resources/AppIcon.icns"
+# The menu bar icon (a template image), the Tauri tray's.
+cp src-tauri/icons/tray-next.png src-tauri/icons/tray-next@2x.png "$app/Contents/Resources/"
 
 echo "== Swift runtime for macOS before 10.14.4"
 # The system's /usr/lib/swift is used where it exists; these copies only on older macOS.
