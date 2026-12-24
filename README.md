@@ -25,6 +25,8 @@ for Android. Plays MP3, FLAC and OGG Vorbis.
 - **Playlist, artists and albums**: see what plays and what comes next, filter
   it, reorder it, play an album in order, export the playlist as `.m3u8`. The
   playlist and the position survive a restart.
+- **Visualization**: effects that move with the music, also in full screen
+  (Metal on macOS, MilkDrop presets on Windows and Android).
 - **Look tracks up** on Last.fm, MusicBrainz, Discogs, Wikipedia, YouTube or
   Genius with a right click, or copy "Artist – Title (Year)".
 - **Lives in the menu bar / tray**: play, pause, skip and look up the current

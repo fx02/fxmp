@@ -43,8 +43,8 @@ the phone, open it and allow the install from that source. It does what the
 desktop app does with SMB libraries; what only a desktop has is left out (tray,
 mini player, start at login, microphone, output device, local folders).
 The phone shows the player alone, over the whole screen; the gear next to the
-player buttons opens the other views (Genres, Playlist, Artists, Unreadable,
-Settings, About), and the phone's Back button returns to the player.
+player buttons opens the other views (Genres, Playlist, Artists, Visualization,
+Unreadable, Settings, About), and the phone's Back button returns to the player.
 
 - **Playing with the screen off:** a notification with previous / play-pause /
   next stays while music plays; it keeps the phone and its Wi-Fi awake for the
@@ -96,20 +96,28 @@ keeps everything in that folder instead (see
 
 The guide below describes the app's window as the Windows and Android apps
 show it; the macOS app has the same views (Genres, Playlist, Artists,
-Unreadable, Settings in tabs below the player) and settings, with these
+Visualization, Unreadable, Settings in tabs below the player) and settings, with these
 differences:
 
 - **Menu bar item** (⏭, the track in its tooltip): works as the Windows tray
   icon below (a click pauses or resumes, a double click skips, the same menu),
   with a right click or a Control-click opening the menu. Its Volume is a
   slider in the menu itself (with the percentage; the music follows while you
-  drag), and Ban there bans at once, without the window's question.
+  drag), and Ban there bans at once, without the window's question; a
+  notification tells which track it was.
 - **About** is in the app menu (fxmp → About fxmp), with the version, the
   build and the link to the source; **Settings…** (Cmd+,) opens the Settings
   tab. The Player menu has Pause/Resume (Cmd+P), Next (Cmd+→), Previous
-  (Cmd+←), Look up current song, Copy current song and the tabs (Cmd+1 to 4).
+  (Cmd+←), Show the current track (Cmd+L), Look up current song, Copy current
+  song and the tabs (Cmd+1 to 5: Genres, Playlist, Artists, Visualization,
+  Unreadable). Edit → Find (Cmd+F) goes to the search field of the tab.
+  In the lists **Return** plays the selected row (genres, playlist, artists)
+  and **Delete** takes the selected rows out of the playlist. While you type,
+  Cmd+← and Cmd+→ move the cursor and do not skip tracks.
   **Space** pauses and resumes in fxmp's window and the mini player (not while
   typing in a field); Cmd+W closes the window, Cmd+M minimizes it.
+- A genre plays with a **double-click** (or Return, or Play selected), as do
+  an album and a track in Artists.
 - The playlist's genre filter opens a list with a search field and a checkbox
   per genre, which stays open while you tick genres; in Artists the + at the
   end of an album row opens Play album, Play next and Add to end.
@@ -258,7 +266,12 @@ server's address), an **On** switch and (except the main one) **Remove**:
   number are under **Unknown**.
   Right-click (or ⋯) on a genre: "Merge into…" lists the genres that have
   tracks; typing in its search field also finds the other known genres.
-  Merging a genre also moves the subgenres filed under it.
+  Merging a genre also moves the subgenres filed under it. Settings → **Genre
+  merges** lists the merges ("House → Electronic"); **Remove** takes one back:
+  its tracks get their own genre again at once, without a refresh.
+  Before a genre, All, an album or the filtered list replaces a playlist that
+  would lose tracks added by hand (those still to come, or any in a playlist
+  made by hand), fxmp asks; other playlists are replaced without a question.
 - **Playlist** tab: what plays, in play order. Clicking a genre (or "All", or
   several genres) fills it with that selection's shuffle; an album fills it in
   album order. The current track is highlighted, the tracks already played in
@@ -267,10 +280,11 @@ server's address), an **On** switch and (except the main one) **Remove**:
   same order (nothing is reshuffled). ↑ / ↓ move a track, × removes it.
   - Filters (text, genres, a year range and "Unknown year") only narrow what is
     shown; "Play filtered" starts a new shuffled playlist of just those tracks.
+    "Show the current track" clears the filter and goes to that track.
   - Tracks added by hand (marked +) play once per pass: when a shuffle starts
     its next pass, they are not in it. "New empty playlist" starts a hand-made
     list (the playing track plays on).
-  - **RND** puts the tracks still to come in a new random order; what played
+  - **Shuffle** puts the tracks still to come in a new random order; what played
     and the playing track stay where they are.
   - **Export…** saves the playlist (or, with "Export only filtered (N)", just the
     filtered rows) as an `.m3u8` file (UTF-8 Extended M3U, which Winamp,
@@ -285,7 +299,9 @@ server's address), an **On** switch and (except the main one) **Remove**:
   year of their earliest track), click an album to play it in order. ▾ on an
   album lists its tracks; + on an album (or right-click) adds it to the
   playlist ("Play next" or "Add to end"); right-click or click a track for the
-  same, one track at a time. Open artists and albums stay open while the
+  same, one track at a time. **Play** in a track's menu (on macOS also a
+  double-click) plays that track now: it goes into the playlist after the
+  current one, and the playlist goes on after it. Open artists and albums stay open while the
   library refreshes.
 - **Right-click on a track** (Playlist, Artists, Unreadable, or the now-playing
   bar) opens the app's menu: "Copy “Artist – Title”" (with the year when it is
@@ -305,6 +321,17 @@ server's address), an **On** switch and (except the main one) **Remove**:
   in the window, the menu bar menu and its tooltip. A track without a year in
   its tags shows none. The year comes from the date/year tag (the first
   4-digit year, 1900–2100).
+- **Visualization** tab: pictures that move with the music that plays (at any
+  volume). A double click (a double tap on Android) fills the screen; Esc,
+  another double click or the phone's Back button leaves it. The arrow buttons
+  (on a computer also ← and →) go to the previous or next effect; "Change
+  every" changes it by itself every 10 s to 5 min, and can be switched off.
+  60 or 30 frames a second: 30 saves power. The choices are kept on this
+  device. On macOS there are eight effects drawn with Metal (a Mac without
+  Metal shows a message instead); on Windows and Android MilkDrop's presets run
+  in Butterchurn (it needs WebGL 2). When it is not seen (another tab, a
+  hidden, minimized or covered window) or the music is paused, nothing is
+  drawn or computed.
 - **Unreadable** tab (with the count): files that could not be played, or
   whose tags could not be read during a scan, with the full path on the server
   (`smb://host/share/path/file.mp3`, from the server it failed on, never with
@@ -391,7 +418,8 @@ server's address), an **On** switch and (except the main one) **Remove**:
   limits it to those apps; macOS cannot tell which app it is. Nothing is
   recorded and no microphone permission is asked: macOS reports whether the
   input device is running (the orange dot), Windows which apps use the
-  microphone (its microphone icon). macOS 14.2 and later report which processes
+  microphone (its microphone icon). The level can be set for "Lower the music"
+  and "Ask", which use it. macOS 14.2 and later report which processes
   record, from any input (a call usually uses the headset's microphone, not the
   default input); older macOS versions only report whether the default input
   device runs, and cannot tell when it is also the default output (a headset).
@@ -399,8 +427,8 @@ server's address), an **On** switch and (except the main one) **Remove**:
   now-playing bar (title, position slider, ⏮ ⏯ ⏭ 🚫 and volume); ⤢ brings the
   full window back at its earlier size. It stays that way after a restart.
 - **Closing the window** (red button, Alt+F4) keeps fxmp playing in the tray by
-  default; Settings → "Closing the window keeps fxmp in the tray" off makes it
-  quit instead.
+  default; Settings → "Closing the window keeps fxmp in the tray" (macOS: "in the
+  menu bar") off makes it quit instead.
 - **F8** is pause/resume, **F9** next (Control Center works too). On Windows the
   keyboard's and headset's media keys (Play/Pause, Next, Previous) work too, and
   the track shows in the media overlay next to the volume flyout.

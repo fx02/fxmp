@@ -18,23 +18,6 @@ device still runs below 32 kHz (the restore is off, cannot tell whether an app
 records, failed, or on Windows/Linux), naming the device and where to change it
 (Audio MIDI Setup on macOS).
 
-## Idea: visualization (MilkDrop style)
-
-Below the player, where the views are, a visualization; a double click (a
-double tap on Android) takes it to the full screen. Butterchurn (MilkDrop in
-WebGL, MIT licence) with its presets, bundled with the app (the page loads
-nothing from outside). The music plays in Rust, not in the WebView, so the
-player sends the sound it plays (a few thousand samples, about 30 times a
-second, over a Tauri channel) and the page feeds them to Butterchurn; a
-simpler built-in visualization (spectrum bars) could come first. Costs some
-CPU and GPU while shown, nothing when hidden.
-
-Chosen (2026-12-22): Rust does the audio side (a tap on the samples the player
-plays), Butterchurn draws. No pure-Rust MilkDrop exists, and projectM (C++)
-would need a native window on every platform. Butterchurn's presets are
-equations compiled at run time, so the page's CSP needs `'unsafe-eval'`, and
-the app grows by about 2 to 3 MB. On hold until asked.
-
 ## Planned: Linux (Fedora, Arch, Debian, RHEL)
 
 Tauri builds for Linux as is; the work is packaging and the desktop parts.
@@ -72,6 +55,8 @@ Tauri builds for iOS; the Android work (`src/mobile`) is the model.
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Visualization** (2026-12-25, 0.2.0): a view that moves with the music, full screen with a double click (double tap), next and previous effect, a change every 10 s to 5 min, 60 or 30 frames a second. macOS draws eight effects of its own with Metal; Windows and Android run Butterchurn (MilkDrop in WebGL 2) with 100 presets, bundled with the app. The samples come from the player before the volume. Nothing is drawn or computed while it cannot be seen or the music is paused.
+- **Safer and clearer** (2026-12-25, 0.2.0): Settings lists the genre merges and can take one back (the tracks get their genre at once); fxmp asks before a playlist with tracks added by hand is replaced; a track in Artists can be played directly; "Show the current track" works in one click with a filter on; the microphone level can be set only where it is used; Ban in the menu bar or tray tells which track it was; Refresh library in the macOS Settings becomes Cancel while it runs; "RND" is now "Shuffle". macOS: Return plays and Delete removes the selected rows, Cmd-F searches, Cmd-L shows the current track, and Cmd-Left/Right move the cursor while typing instead of skipping tracks. The genre list and the playlist's filter lists take half the time or less with 180,000 tracks.
 - **Native macOS app** (2026-12-24, 0.2.0): on macOS fxmp is now a native app (Swift and AppKit over the same Rust core, no web view) that runs on macOS 10.13 High Sierra and later, Intel and Apple Silicon; the Tauri app stays for Windows and Android. Installed over 0.1.x it continues where that one was: the same bundle id and ad-hoc signature identifier, data folder, keychain service, log and login item, and the slider style and player look are brought over from the web view once. A second launch brings the running app forward. Its own drag-to-install disk image (`scripts/package-macos.sh`), built in CI. Also: the pause symbol (and previous/next) sits in the middle of its button. Polish before release: the menu bar item works as the Tauri tray again (a click pauses, a double click skips, a right or Control-click opens the menu with Ban track, Genre, a volume slider in the menu and Output), the playlist's genre filter stays open while genres are ticked (a popover with a search field), a + on every album row in Artists, "Unsupported genres" as a real section header, buttons of one height in every player look, Space to pause, VoiceOver labels on symbol buttons, tidier spacing. On every platform: after the computer slept, a dead SMB connection is recognised as one, so fxmp reconnects at once and plays on (before, it was taken for a bad file: no reconnect, and 20 tracks skipped within a second). A track shorter than twice the crossfade no longer fades out from its start (the crossfade is capped at half of the shorter track).
 - **Headset back to full quality after a call** (2026-12-23, 0.1.10, macOS): a call app (Teams) that uses a headset's microphone drops the device to 8 or 16 kHz and leaves it there, and fxmp played at that rate. While its output device runs below 32 kHz fxmp checks every 5 s whether any app records; once none does, it sets the device back to the last music rate it saw on it (else 48 kHz, else its highest rate up to 48 kHz), one try per device. A rate change now reopens the same device at the new rate instead of falling back to the default one. Setting "Restore the headset's sample rate after calls", on by default. Also: a refresh that meets a running library check waits for its answer. And after a network failure the next track waits 1, 2, 4, then 8 s (a skip by the listener does not): with a dead share, the player used to fail 20 tracks within one second and the window flickered through them (after the Mac slept this still happened until 0.2.0: the SMB library reported its dead connection with an error fxmp took for a bad file). And a paused track inside its last crossfade seconds (a playlist restored paused near a track's end, or a track shorter than the crossfade) no longer starts the crossfade unheard and walks on through the playlist.
 - **Why it cannot connect** (2026-12-22, 0.1.9): the status and a popup say whether the password was refused, the share or folder is missing, or the server does not answer, naming the server; Change password opens its field. The log keeps the server's own error. macOS builds are signed with the stable identifier `hr.pvt.fxmp` and say why they need the local network, so the Local Network permission survives updates (before, every build had a new identifier and lost it: "No route to host").

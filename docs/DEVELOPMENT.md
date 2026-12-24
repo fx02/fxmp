@@ -49,6 +49,27 @@ Building: JDK 17, the Android SDK with NDK 27 and the Rust Android targets
 signs with a key kept outside the repository (`FXMP_ANDROID_KEYS`, see the
 script); an update must be signed with the same key.
 
+## Visualization
+
+The player's samples are taken from the mix before the volume by a lock-free
+ring (`crates/core/src/audio/tap.rs`), which costs one atomic read when nobody
+looks. The macOS app draws with Metal ([APPLE-NATIVE.md](APPLE-NATIVE.md));
+Windows and Android use Butterchurn in the page:
+
+- `ui/vendor/butterchurn/` holds Butterchurn 2.6.7 and its presets 2.4.7 as
+  published on npm, with their licences and checksums (its README says how to
+  update them). `ui/visual.mjs` loads them when the view is first shown.
+- `src-tauri/src/visual.rs` sends 1,024 samples per channel about 30 times a
+  second over a Tauri channel, only while the page asks for them and the window
+  can be seen.
+- The page's CSP has `'unsafe-eval'` in `script-src` for this alone: a preset is
+  a set of equations that Butterchurn compiles with `new Function`. Scripts
+  still come only from the app (`'self'`), and nothing is loaded from outside.
+
+`SMP_DEBUG_EDGE=1` parks a debug build's window at the screen's edge and
+`SMP_DEBUG_JS=<script>` runs a script in the page, to look at the app with
+`screencapture -l` without getting in the way.
+
 ## Translations
 
 All user-facing texts, in the window and from the backend (menu bar menu,
