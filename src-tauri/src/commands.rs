@@ -518,7 +518,7 @@ pub async fn mic_respond(app: AppHandle, answer: crate::mic::Answer) -> CmdResul
 /// The window's size before it became the mini player, to go back to.
 static FULL_SIZE: Mutex<Option<tauri::LogicalSize<f64>>> = Mutex::new(None);
 /// The full window's size when none was remembered (as in `tauri.conf.json`).
-const FULL_DEFAULT: tauri::LogicalSize<f64> = tauri::LogicalSize::new(420.0, 640.0);
+const FULL_DEFAULT: tauri::LogicalSize<f64> = tauri::LogicalSize::new(540.0, 640.0);
 const FULL_MIN: tauri::LogicalSize<f64> = tauri::LogicalSize::new(320.0, 360.0);
 
 /// The mini player on or off: the window shrinks to the now-playing bar,

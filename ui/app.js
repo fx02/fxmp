@@ -43,7 +43,7 @@ import {
   sliderFollows,
 } from "./lib.mjs";
 
-const { invoke } = window.__TAURI__.core;
+const { invoke, Channel } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 const ARTIST_LIMIT = 300;
@@ -65,12 +65,15 @@ const ICONS = {
   gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   shrink: '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/>',
   expand: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
   locate: '<path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
 };
 function setIcon(button, name) {
   button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 }
-for (const [id, name] of [["btn-prev", "prev"], ["btn-pause", "pause"], ["btn-next", "next"], ["btn-ban", "ban"], ["btn-mini", "shrink"], ["pl-current", "locate"], ["btn-more", "gear"]]) {
+for (const [id, name] of [["btn-prev", "prev"], ["btn-pause", "pause"], ["btn-next", "next"], ["btn-ban", "ban"], ["btn-mini", "shrink"], ["pl-current", "locate"], ["btn-more", "gear"], ["viz-prev", "left"], ["viz-next", "right"], ["viz-full", "maximize"]]) {
   setIcon($(id), name);
 }
 
@@ -237,6 +240,7 @@ function showTab(name) {
     overPlayer = true;
   }
   state.tab = name;
+  if (name === "visual") loadVisual();
   document.body.classList.toggle("home", name === "home");
   setTabMenu(false);
   for (const b of document.querySelectorAll(".tab")) {
@@ -254,6 +258,31 @@ function showTab(name) {
     loadBanned();
     loadLibraries();
   }
+}
+
+// ---------- visualization ----------
+
+/** visual.mjs, once its tab was shown; before that nothing of it is loaded. */
+let visual = null;
+let visualLoading = false;
+
+async function loadVisual() {
+  if (visual || visualLoading) return;
+  visualLoading = true;
+  try {
+    const { createVisual } = await import("./visual.mjs");
+    visual = createVisual({
+      t: (key, params) => t(key, params),
+      invoke,
+      Channel,
+      mobile: MOBILE,
+      paused: () => !state.nowPlaying || state.nowPlaying.paused,
+      song: () => trackLabel(state.nowPlaying),
+    });
+  } catch (e) {
+    toast(t("viz.failed", { error: String(e) }));
+  }
+  visualLoading = false;
 }
 
 // ---------- now playing ----------
@@ -286,6 +315,7 @@ function renderNowPlaying(np) {
   if (changed) resetBan();
   // The playlist's cursor moved (or the pause changed nothing there).
   if (changed) playlistMoved();
+  if (visual) visual.changed(changed);
 }
 
 /** Elapsed / total time and the progress bar, from the last `position` event. */
@@ -2217,6 +2247,7 @@ async function loadLanguages(current) {
 
 /** Re-words everything already on screen after a language change. */
 function rerender() {
+  if (visual) visual.texts();
   renderNowPlaying(state.nowPlaying);
   renderStatus(state.status, state.statusChecking);
   renderGenres();
@@ -2283,6 +2314,10 @@ function wire() {
   applyLook(readLook());
   // Android Back: from a view (or the open menu) back to the player.
   window.addEventListener("popstate", () => {
+    if (visual && visual.isFull()) {
+      visual.setFull(false);
+      return;
+    }
     overPlayer = false;
     showTab("home");
   });

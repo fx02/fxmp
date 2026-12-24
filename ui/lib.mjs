@@ -508,3 +508,64 @@ export const SLIDER_QUIET_MS = 500;
 export function sliderFollows(touchedAt, now, quietMs = SLIDER_QUIET_MS) {
   return touchedAt == null || now - touchedAt >= quietMs;
 }
+
+// ---------- visualization (visual.mjs) ----------
+
+/** Every so many seconds another effect; pictures a second at most. */
+export const VIZ_SECONDS = [10, 20, 30, 60, 120, 300];
+export const VIZ_RATES = [60, 30];
+
+/** This device's choices, with anything unknown put right. A phone starts at 30. */
+export function vizSettings(raw, mobile) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  return {
+    effect: typeof r.effect === "string" ? r.effect : "",
+    auto: r.auto !== false,
+    seconds: VIZ_SECONDS.includes(r.seconds) ? r.seconds : 30,
+    fps: VIZ_RATES.includes(r.fps) ? r.fps : mobile ? 30 : 60,
+  };
+}
+
+/** Steps down while the graphics chip does not keep up. */
+const VIZ_STEPS = [1, 0.75, 0.55, 0.4];
+
+/** How many pixels are drawn for a view of `width` × `height`; the rest is scaled up. */
+export function vizSize(width, height, pixelRatio, step, mobile) {
+  const most = mobile ? 400_000 : 1_400_000;
+  const w = Math.max(1, width * pixelRatio);
+  const h = Math.max(1, height * pixelRatio);
+  const scale = Math.min(1, Math.sqrt(most / (w * h))) * VIZ_STEPS[Math.min(step, VIZ_STEPS.length - 1)];
+  return [Math.max(16, Math.round(w * scale)), Math.max(16, Math.round(h * scale))];
+}
+
+/**
+ * Watches the time between pictures. `took(ms, fps)` is true when the pictures come
+ * much slower than asked for a while: draw smaller ones from now on (`step`).
+ */
+export function vizPace() {
+  let slow = 0;
+  return {
+    step: 0,
+    took(ms, fps) {
+      // A gap (another program, a new effect being compiled) says nothing.
+      if (ms > 500) return false;
+      slow = Math.max(0, slow + (ms > 1500 / fps ? 1 : -1));
+      if (slow < fps * 1.5 || this.step >= VIZ_STEPS.length - 1) return false;
+      slow = 0;
+      this.step += 1;
+      return true;
+    },
+  };
+}
+
+/** `names` in a random order with `first` (if it is one of them) at the front. */
+export function vizOrder(names, first, random = Math.random) {
+  const order = [...names];
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const at = order.indexOf(first);
+  if (at > 0) [order[0], order[at]] = [order[at], order[0]];
+  return order;
+}

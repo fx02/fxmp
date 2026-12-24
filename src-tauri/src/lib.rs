@@ -13,6 +13,7 @@ use mobile::{autostart, media, tray};
 mod state;
 #[cfg(desktop)]
 mod tray;
+mod visual;
 
 #[cfg(desktop)]
 use fxmp_app::tray_click;
@@ -48,7 +49,8 @@ pub fn run() {
     {
         builder = builder.plugin(autostart::plugin());
     }
-    builder
+    #[allow(unused_mut)]
+    let mut app = builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -73,7 +75,9 @@ pub fn run() {
             // In the Dock and the menu bar: the Dock icon opens the window, Cmd+Q
             // quits (the default app menu), the tray icon stays.
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Regular);
+            if !debug_edge() {
+                app.set_activation_policy(tauri::ActivationPolicy::Regular);
+            }
             let handle = app.handle();
             state::init(handle)?;
             tray::init(handle)?;
@@ -89,8 +93,13 @@ pub fn run() {
             // the server still has to be set up.
             let configured =
                 !settings.primary.username.trim().is_empty() || !settings.libraries.is_empty();
-            if !(configured && autostart::is_autostart_launch(std::env::args())) {
+            let hidden = configured && autostart::is_autostart_launch(std::env::args());
+            if !hidden && !debug_edge() {
                 tray::show_main_window(handle);
+            }
+            #[cfg(debug_assertions)]
+            if debug_edge() {
+                show_for_scripts(handle);
             }
             Ok(())
         })
@@ -188,23 +197,74 @@ pub fn run() {
             commands::app_about,
             commands::open_project_page,
             commands::open_local_network_settings,
+            visual::visual_start,
+            visual::visual_stop,
+            visual::visual_fullscreen,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building tauri application")
-        .run(|app, event| match event {
-            tauri::RunEvent::Exit => {
-                if let Some(st) = app.try_state::<state::Shared>() {
-                    st.save_playlist_now();
-                    if let Err(e) = st.settings.flush() {
-                        log::warn!("cannot save settings on exit: {e}");
-                    }
+        .expect("error while building tauri application");
+    #[cfg(target_os = "macos")]
+    if debug_edge() {
+        // Cannot come to the front while it starts.
+        app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
+    }
+    app.run(|app, event| match event {
+        tauri::RunEvent::Exit => {
+            if let Some(st) = app.try_state::<state::Shared>() {
+                st.save_playlist_now();
+                if let Err(e) = st.settings.flush() {
+                    log::warn!("cannot save settings on exit: {e}");
                 }
             }
-            // A click on the Dock icon (also with the window hidden or minimized).
-            #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { .. } => tray::show_main_window(app),
-            _ => {}
-        });
+        }
+        // A click on the Dock icon (also with the window hidden or minimized).
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => tray::show_main_window(app),
+        _ => {}
+    });
+}
+
+#[cfg(not(debug_assertions))]
+fn debug_edge() -> bool {
+    false
+}
+
+/// Debug builds only: `SMP_DEBUG_EDGE=1` parks the window past the right edge of the
+/// screen but for a strip, never in front, so a script can take pictures of it
+/// (`screencapture -l`) without disturbing whoever uses the computer.
+#[cfg(debug_assertions)]
+fn debug_edge() -> bool {
+    std::env::var_os("SMP_DEBUG_EDGE").is_some()
+}
+
+/// Shows the parked window and, once the page is up, runs the JavaScript in
+/// `SMP_DEBUG_JS` in it.
+#[cfg(debug_assertions)]
+fn show_for_scripts(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        #[cfg(target_os = "macos")]
+        let _ = window
+            .app_handle()
+            .set_activation_policy(tauri::ActivationPolicy::Accessory);
+        #[cfg(desktop)]
+        {
+            let _ = window.show();
+            let _ = window.set_visible_on_all_workspaces(true);
+            let _ = window.set_always_on_top(true);
+            if let Ok(Some(monitor)) = window.primary_monitor() {
+                let right = monitor.position().x + monitor.size().width as i32;
+                let _ = window.set_position(tauri::PhysicalPosition::new(right - 4, 200));
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        if let Ok(js) = std::env::var("SMP_DEBUG_JS") {
+            let _ = window.eval(js);
+        }
+    });
 }
 
 #[cfg(test)]
