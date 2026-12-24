@@ -1,6 +1,6 @@
-// Calls the Rust core through the UniFFI bindings: a fresh data folder, keychain
-// service "fxmp-native-test" (nothing is written to it), reads only. Exits 1 on
-// any failure. Built and run by run.sh.
+// Calls the Rust core through the UniFFI bindings: a fresh data folder (removed
+// at the end), keychain service "fxmp-native-test" (nothing is written to it).
+// Exits 1 on any failure. Built and run by run.sh.
 
 import Foundation
 
@@ -149,6 +149,41 @@ do {
     } catch FxmpError.Failed(let message) {
         check(try core.settings().contains("\"autostart\":false"), "a refused login item is not saved: \(message)")
     }
+
+    // Artists, Unreadable, the playlist's filters, genre merges, the danger zone.
+    check(try core.artists() == "[]", "artists: none")
+    check(try core.albums(artist: "Nobody") == "[]", "albums of an unknown artist: none")
+    check(try core.albumTracks(artist: "Nobody", album: "None") == "[]", "tracks of an unknown album: none")
+    check(try core.unreadableCount() == 0 && core.unreadable() == "[]", "unreadable: none")
+    try core.retryUnreadable(id: nil)
+    check(true, "retry all unreadable")
+    let facets = try core.playlistFacets()
+    check(facets.contains("\"genres\":[]") && facets.contains("\"unknown_year\""), "playlist facets: \(facets)")
+    check(try core.playlistAdd(ids: [12345], at: .end) == 0, "an unknown track is not added")
+    check(try core.playlistAddAlbum(artist: "Nobody", album: "None", at: .next) == 0, "an unknown album adds nothing")
+    do {
+        try core.playlistPlayFiltered(filterJson: #"{"text":"nothing matches"}"#)
+        fail("an empty filtered playlist was played")
+    } catch FxmpError.Failed(let message) {
+        check(true, "nothing to play filtered: \(message)")
+    }
+    let known = try core.knownGenres()
+    check(known.contains("Rock"), "known genres: \(known.count)")
+    do {
+        try core.mergeGenre(fromKey: "_tag:x", intoDisplay: "No such genre")
+        fail("a merge into an unknown genre was accepted")
+    } catch FxmpError.Failed(let message) {
+        check(true, "a merge needs a known genre: \(message)")
+    }
+    try core.mergeGenre(fromKey: "_tag:x", intoDisplay: "Rock")
+    check(true, "merge into a known genre")
+    check(try core.currentSongText() == nil, "no current song to copy")
+    try core.setRestoreRate(on: false)
+    check(try core.settings().contains("\"restore_rate\":false"), "restore rate saved")
+    let reset = try core.resetSettings(forgetServers: false)
+    check(reset.contains("\"restore_rate\":true") && reset.contains("\"notify\":false"), "settings reset to defaults")
+    try core.clearLibrary()
+    check(try core.genres() == "[]", "library cleared")
 
     try core.shutdown()
     check(FileManager.default.fileExists(atPath: dataDir.appendingPathComponent("catalog.db").path),

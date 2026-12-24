@@ -7,9 +7,12 @@ use std::sync::Arc;
 
 use fxmp_core::{LibraryId, TrackId};
 
-use crate::api::{self, BannedTrack, CmdResult, ExportHint, Exported, Genre, LibraryInfo};
+use crate::api::{
+    self, AddAt, Album, AlbumTrack, BannedTrack, CmdResult, ExportHint, Exported, Genre, LibraryInfo,
+    UnreadableRow,
+};
 use crate::connection::{ConnStatus, StatusPayload};
-use crate::playlist::{PlaylistPage, QueueFilter};
+use crate::playlist::{PlaylistFacets, PlaylistPage, QueueFilter};
 use crate::settings::{Library, ServerConfig, Settings};
 use crate::state::{AppState, NowPlaying, Platform, PositionPayload, ScanStatus};
 use crate::Host;
@@ -256,5 +259,91 @@ impl App {
     /// Switches the login item through the host, then saves the setting.
     pub fn set_autostart(&self, on: bool) -> CmdResult<()> {
         api::set_autostart(&self.state, on)
+    }
+
+    /// The genres and years in the playlist, for its filters.
+    pub fn playlist_facets(&self) -> CmdResult<PlaylistFacets> {
+        api::playlist_facets(&self.state)
+    }
+
+    /// "Play filtered": a new shuffled playlist of what `filter` leaves of this one.
+    pub fn playlist_play_filtered(&self, filter: QueueFilter) -> CmdResult<()> {
+        api::playlist_play_filtered(&self.state, filter)
+    }
+
+    /// Adds tracks by hand ("Play next" or "Add to end"); returns how many.
+    pub fn playlist_add(&self, ids: Vec<TrackId>, at: AddAt) -> CmdResult<usize> {
+        api::playlist_add(&self.state, ids, at)
+    }
+
+    /// Adds an album's tracks in order ("Play next" or "Add to end"); returns how many.
+    pub fn playlist_add_album(&self, artist: String, album: String, at: AddAt) -> CmdResult<usize> {
+        api::playlist_add_album(&self.state, artist, album, at)
+    }
+
+    /// Plays an album in its order.
+    pub fn play_album(&self, artist: String, album: String) -> CmdResult<()> {
+        api::play_album(&self.state, artist, album)
+    }
+
+    /// The artists of the library, sorted.
+    pub fn artists(&self) -> CmdResult<Vec<String>> {
+        api::list_artists(&self.state)
+    }
+
+    /// An artist's albums.
+    pub fn albums(&self, artist: String) -> CmdResult<Vec<Album>> {
+        api::list_albums(&self.state, artist)
+    }
+
+    /// An album's tracks in order.
+    pub fn album_tracks(&self, artist: String, album: String) -> CmdResult<Vec<AlbumTrack>> {
+        api::list_album_tracks(&self.state, artist, album)
+    }
+
+    /// The display names of all known genres: the choices for "Merge into…".
+    pub fn known_genres(&self) -> Vec<String> {
+        fxmp_core::genre::known_genre_names()
+    }
+
+    /// Merges genre `from_key` into the known genre `into_display`.
+    pub fn merge_genre(&self, from_key: String, into_display: String) -> CmdResult<()> {
+        api::merge_genre(&self.state, from_key, into_display)
+    }
+
+    /// The files that could not be played or read.
+    pub fn unreadable(&self) -> CmdResult<Vec<UnreadableRow>> {
+        api::list_unreadable(&self.state)
+    }
+
+    pub fn unreadable_count(&self) -> CmdResult<usize> {
+        api::unreadable_count(&self.state)
+    }
+
+    /// Lets an unreadable track (`id`), or all of them, play again.
+    pub fn retry_unreadable(&self, id: Option<TrackId>) -> CmdResult<()> {
+        api::retry_unreadable(&self.state, id)
+    }
+
+    /// "Reset settings to defaults"; with `forget_servers` also the servers and
+    /// their passwords. Returns the new settings.
+    pub fn reset_settings(&self, forget_servers: bool) -> CmdResult<Settings> {
+        api::reset_settings(&self.state, forget_servers)
+    }
+
+    /// "Clear library": every track, merge, ban and failure is removed.
+    pub fn clear_library(&self) -> CmdResult<()> {
+        api::clear_library(&self.state)
+    }
+
+    /// "Restore the headset's sample rate after calls" (macOS).
+    pub fn set_restore_rate(&self, on: bool) -> CmdResult<()> {
+        api::set_restore_rate(&self.state, on)
+    }
+
+    /// The current song as "Artist – Title (Year)", for copying; `None` when
+    /// nothing is loaded.
+    pub fn current_song_text(&self) -> CmdResult<Option<String>> {
+        api::current_song_text(&self.state)
     }
 }

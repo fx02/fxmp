@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use fxmp_app::api::AddAt;
 use fxmp_app::credentials::{self, CredentialStore, Keychain};
 use fxmp_app::logfile::LogSink;
 use fxmp_app::state::Platform;
@@ -489,6 +490,124 @@ impl FxmpCore {
     pub fn set_language(&self, lang: String) -> Res<()> {
         guard(|| self.app.set_language(lang).map_err(failed))
     }
+
+    /// The genres and years in the playlist, for its filters (JSON
+    /// `PlaylistFacets`).
+    pub fn playlist_facets(&self) -> Res<String> {
+        guard(|| to_json(&self.app.playlist_facets().map_err(failed)?))
+    }
+
+    /// "Play filtered": a new shuffled playlist of what `filter_json` (a JSON
+    /// `QueueFilter`) leaves of this one.
+    pub fn playlist_play_filtered(&self, filter_json: String) -> Res<()> {
+        guard(|| {
+            let filter = from_json("filter", &filter_json)?;
+            self.app.playlist_play_filtered(filter).map_err(failed)
+        })
+    }
+
+    /// Adds tracks by hand; returns how many (banned and unknown ones are left out).
+    pub fn playlist_add(&self, ids: Vec<i64>, at: AddPosition) -> Res<u64> {
+        guard(|| {
+            let added = self.app.playlist_add(ids, at.into()).map_err(failed)?;
+            Ok(added as u64)
+        })
+    }
+
+    /// Adds an album's tracks in order; returns how many.
+    pub fn playlist_add_album(&self, artist: String, album: String, at: AddPosition) -> Res<u64> {
+        guard(|| {
+            let added = self
+                .app
+                .playlist_add_album(artist, album, at.into())
+                .map_err(failed)?;
+            Ok(added as u64)
+        })
+    }
+
+    /// Plays an album in its order.
+    pub fn play_album(&self, artist: String, album: String) -> Res<()> {
+        guard(|| self.app.play_album(artist, album).map_err(failed))
+    }
+
+    /// The artists (JSON array of strings; "" is the unknown artist).
+    pub fn artists(&self) -> Res<String> {
+        guard(|| to_json(&self.app.artists().map_err(failed)?))
+    }
+
+    /// An artist's albums (JSON array of `Album`).
+    pub fn albums(&self, artist: String) -> Res<String> {
+        guard(|| to_json(&self.app.albums(artist).map_err(failed)?))
+    }
+
+    /// An album's tracks (JSON array of `AlbumTrack`).
+    pub fn album_tracks(&self, artist: String, album: String) -> Res<String> {
+        guard(|| to_json(&self.app.album_tracks(artist, album).map_err(failed)?))
+    }
+
+    /// The display names of all known genres: the choices for "Merge into…".
+    pub fn known_genres(&self) -> Res<Vec<String>> {
+        guard(|| Ok(self.app.known_genres()))
+    }
+
+    /// Merges genre `from_key` into the known genre `into_display`.
+    pub fn merge_genre(&self, from_key: String, into_display: String) -> Res<()> {
+        guard(|| self.app.merge_genre(from_key, into_display).map_err(failed))
+    }
+
+    /// The unreadable files (JSON array of `UnreadableRow`).
+    pub fn unreadable(&self) -> Res<String> {
+        guard(|| to_json(&self.app.unreadable().map_err(failed)?))
+    }
+
+    pub fn unreadable_count(&self) -> Res<u64> {
+        guard(|| Ok(self.app.unreadable_count().map_err(failed)? as u64))
+    }
+
+    /// Lets an unreadable track (`id`), or all of them (`None`), play again.
+    pub fn retry_unreadable(&self, id: Option<i64>) -> Res<()> {
+        guard(|| self.app.retry_unreadable(id).map_err(failed))
+    }
+
+    /// "Reset settings to defaults"; with `forget_servers` also the servers and
+    /// their keychain passwords. Returns the new JSON `Settings`.
+    pub fn reset_settings(&self, forget_servers: bool) -> Res<String> {
+        guard(|| to_json(&self.app.reset_settings(forget_servers).map_err(failed)?))
+    }
+
+    /// "Clear library".
+    pub fn clear_library(&self) -> Res<()> {
+        guard(|| self.app.clear_library().map_err(failed))
+    }
+
+    /// "Restore the headset's sample rate after calls".
+    pub fn set_restore_rate(&self, on: bool) -> Res<()> {
+        guard(|| self.app.set_restore_rate(on).map_err(failed))
+    }
+
+    /// The current song as "Artist – Title (Year)", for copying; `None` when
+    /// nothing is loaded.
+    pub fn current_song_text(&self) -> Res<Option<String>> {
+        guard(|| self.app.current_song_text().map_err(failed))
+    }
+}
+
+/// Where hand-added tracks go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AddPosition {
+    /// Right after the current track ("Play next").
+    Next,
+    /// At the end ("Add to end").
+    End,
+}
+
+impl From<AddPosition> for AddAt {
+    fn from(at: AddPosition) -> AddAt {
+        match at {
+            AddPosition::Next => AddAt::Next,
+            AddPosition::End => AddAt::End,
+        }
+    }
 }
 
 /// Where the log goes: stderr, and `fxmp.log` in the folder once attached.
@@ -647,6 +766,12 @@ mod tests {
         assert!(!AppleLogger::wanted("smb::session", log::Level::Info));
         assert!(AppleLogger::wanted("smb", log::Level::Warn));
         assert!(AppleLogger::wanted("smbx", log::Level::Info));
+    }
+
+    #[test]
+    fn add_positions_map_to_the_apps() {
+        assert_eq!(AddAt::from(AddPosition::Next), AddAt::Next);
+        assert_eq!(AddAt::from(AddPosition::End), AddAt::End);
     }
 
     #[test]
