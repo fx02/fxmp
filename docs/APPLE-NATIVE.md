@@ -281,8 +281,8 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
 - Artists: a search field (at most 300 artists listed, as in the web UI) over a
   tree of artists, their albums and the albums' tracks, each level read when it
   is opened and read again when the library changes (open rows stay open).
-  A double-click plays an album; the context menu, or "Add to playlist…" for
-  the selection, plays an album or adds an album, a track or several tracks
+  A double-click plays an album; an album row's + (as in the web UI), its
+  context menu, or "Add to playlist…" for the selection, plays an album or adds an album, a track or several tracks
   (Play next, Add to end), and copies a track's "Artist – Title".
 - Unreadable (the tab shows the count): each file's path, why, how often and
   when it failed, and whether it is skipped until the next refresh; Copy all,

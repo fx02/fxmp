@@ -261,7 +261,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             view.toolTip = name
             return view
         case let .album(_, album):
-            if isLength { return UI.cell(outlineView, "length", "") }
+            if isLength { return albumAddButton(outlineView) }
             let view = UI.cell(outlineView, "name", Texts.albumLabel(album, model.l10n))
             view.toolTip = t("albums.play")
             return view
@@ -276,6 +276,37 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         case let .note(text):
             return UI.cell(outlineView, isLength ? "length" : "name", isLength ? "" : text, color: .secondaryLabelColor)
         }
+    }
+
+    /// The album row's "+" (ui/app.js albumsWrap): the album's menu at the button.
+    private func albumAddButton(_ outlineView: NSOutlineView) -> NSView {
+        let identifier = NSUserInterfaceItemIdentifier("album.add")
+        if let reused = outlineView.makeView(withIdentifier: identifier, owner: nil) { return reused }
+        let holder = NSView()
+        holder.identifier = identifier
+        let button = NSButton(image: NSImage(named: NSImage.addTemplateName) ?? NSImage(),
+                              target: self, action: #selector(albumAddPressed(_:)))
+        button.bezelStyle = .roundRect
+        button.imagePosition = .imageOnly
+        button.toolTip = t("albums.more")
+        button.setAccessibilityLabel(t("albums.more"))
+        button.translatesAutoresizingMaskIntoConstraints = false
+        holder.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -4),
+            button.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 24),
+        ])
+        return holder
+    }
+
+    @objc private func albumAddPressed(_ sender: NSButton) {
+        let row = outline.row(for: sender)
+        guard row >= 0, let node = outline.item(atRow: row) as? ArtistNode,
+              case let .album(artist, album) = node.kind else { return }
+        let menu = NSMenu()
+        for item in model.albumMenuItems(artist: artist, album: album.name) { menu.addItem(item) }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) { updateButtons() }
