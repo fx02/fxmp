@@ -11,7 +11,7 @@ final class UnreadableView: NSView, NSTableViewDataSource, NSTableViewDelegate, 
     private var retryButton: NSButton!
     private var copyAllButton: NSButton!
     private var retryAllButton: NSButton!
-    private let emptyLabel = UI.wrapping()
+    private let emptyLabel = UI.wrapping(fillsWidth: true)
     private var rows: [UnreadableRow] = []
 
     init(model: AppModel) {
@@ -31,7 +31,7 @@ final class UnreadableView: NSView, NSTableViewDataSource, NSTableViewDelegate, 
         retryAllButton = UI.button(t("unreadable.retry_all"), self, #selector(retryAll))
         copyButton = UI.button(t("unreadable.copy"), self, #selector(copySelected))
         retryButton = UI.button(t("unreadable.retry"), self, #selector(retrySelected))
-        let hint = UI.wrapping(t("unreadable.hint"))
+        let hint = UI.wrapping(t("unreadable.hint"), fillsWidth: true)
         emptyLabel.stringValue = t("unreadable.empty")
 
         let (scroll, table) = UI.table(columns: [("file", 520)], flexible: "file")

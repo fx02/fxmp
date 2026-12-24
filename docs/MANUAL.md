@@ -108,6 +108,11 @@ differences:
   build and the link to the source; **Settings…** (Cmd+,) opens the Settings
   tab. The Player menu has Pause/Resume (Cmd+P), Next (Cmd+→), Previous
   (Cmd+←), Look up current song, Copy current song and the tabs (Cmd+1 to 4).
+  **Space** pauses and resumes in fxmp's window and the mini player (not while
+  typing in a field); Cmd+W closes the window, Cmd+M minimizes it.
+- The playlist's genre filter opens a list with a search field and a checkbox
+  per genre, which stays open while you tick genres; in Artists the + at the
+  end of an album row opens Play album, Play next and Add to end.
 - Only one fxmp runs: starting it again brings the running one forward.
 - Settings → General has the slider style and the player look (the other
   apps: Settings → Playback), kept in `look.json`.
@@ -335,7 +340,8 @@ server's address), an **On** switch and (except the main one) **Remove**:
 - **Settings → Language**: English (default) or Hrvatski; it switches at once,
   the menu bar menu included.
 - **Settings → Playback**: output device, crossfade on/off and its length
-  (1–10 s), "Normalize volume", "Play stereo on all speakers (5.1/7.1)" (on by
+  (1–10 s; into or out of a track shorter than twice that, the crossfade is
+  half the track's length, so a short track starts at full volume), "Normalize volume", "Play stereo on all speakers (5.1/7.1)" (on by
   default: on a quad, 5.1 or 7.1 output the rear and side speakers get the left
   and right channel and the centre gets both, each 3 dB quieter; the subwoofer
   channel stays silent and the driver sends it the bass; off: only the front

@@ -15,10 +15,14 @@ enum UI {
     }
 
     /// A label that wraps onto more lines.
-    static func wrapping(_ text: String = "", color: NSColor = .secondaryLabelColor) -> NSTextField {
-        let field = NSTextField(wrappingLabelWithString: text)
+    /// With `fillsWidth` (a label pinned to its column's width) it wraps at the
+    /// width it gets, so it is only as tall as its lines.
+    static func wrapping(_ text: String = "", color: NSColor = .secondaryLabelColor, fillsWidth: Bool = false) -> NSTextField {
+        let field = WrappingLabel(wrappingLabelWithString: text)
+        field.fillsWidth = fillsWidth
         field.textColor = color
-        // Without a width to wrap at, its first layout asks for a very tall label.
+        // Without a width to wrap at, its first layout asks for a very tall label;
+        // once laid out it wraps at its own width (WrappingLabel).
         field.preferredMaxLayoutWidth = 560
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -28,6 +32,8 @@ enum UI {
         let button = NSButton(title: title, target: target, action: action)
         button.bezelStyle = .rounded
         button.toolTip = tip
+        // A symbol for a title (▲ ▼) is read out by its tip.
+        if let tip = tip, title.count <= 2 { button.setAccessibilityLabel(tip) }
         return button
     }
 
@@ -38,6 +44,8 @@ enum UI {
         let button = GlyphButton(title: title, target: target, action: action)
         button.bezelStyle = .rounded
         button.toolTip = tip
+        // VoiceOver reads the tip, not the symbol's Unicode name.
+        button.setAccessibilityLabel(tip)
         button.bezelDrop = drop
         return button
     }
@@ -213,6 +221,22 @@ final class MenuAction: NSObject {
 /// has the system's bezel: the bezel centres the text's line, which puts a
 /// symbol without descender above the button's middle. Without the bezel (a
 /// player look) the symbol is centred already.
+/// A wrapping label as tall as its lines at the width it got: with a fixed
+/// wrapping width it kept the height of that width (a one-line note took two).
+final class WrappingLabel: NSTextField {
+    var fillsWidth = false
+
+    override func layout() {
+        super.layout()
+        guard fillsWidth else { return }
+        let width = bounds.width.rounded(.down)
+        if width > 0 && abs(preferredMaxLayoutWidth - width) >= 1 {
+            preferredMaxLayoutWidth = width
+            invalidateIntrinsicContentSize()
+        }
+    }
+}
+
 /// An image button whose frame is its visible box once a player look takes its
 /// bezel away: the rounded bezel's alignment insets (3 pt above and below)
 /// otherwise stayed, and its drawn background was 6 pt taller than the others.

@@ -18,7 +18,7 @@ final class GenresView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMe
     private var allButton: NSButton!
     private var scanButton: NSButton!
     private let scanLabel = UI.wrapping()
-    private let emptyLabel = UI.wrapping()
+    private let emptyLabel = UI.wrapping(fillsWidth: true)
 
     init(model: AppModel) {
         self.model = model

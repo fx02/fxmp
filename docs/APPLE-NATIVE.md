@@ -332,6 +332,10 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   `ui/locales`, which the web UI does not use). About shows the version, the
   build (commit and date, written into `Info.plist` by the build script) and a
   link to the project page.
+- Space plays or pauses in the window and the mini player (an event monitor;
+  not while a text field, a button or a sheet has it). Picture and symbol
+  buttons (⏮ ⏯ ⏭, ban, mini player, ▲ ▼, an album's +) carry their tooltip as
+  their VoiceOver label.
 - The mini player (the web UI's `btn-mini`, "Mini player (only this bar) /
   full window"): the button next to Ban track swaps the window for a small
   one with only the now-playing bar: "Artist – Title (Year)" with the genre

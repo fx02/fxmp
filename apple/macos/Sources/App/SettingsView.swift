@@ -20,7 +20,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var editButton: NSButton!
     private var removeButton: NSButton!
     private var testButton: NSButton!
-    private let testLabel = UI.wrapping()
+    private let testLabel = UI.wrapping(fillsWidth: true)
     private let languagePopup = NSPopUpButton()
     private var editor: LibraryEditor?
 
@@ -45,7 +45,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     private var bannedTable: NSTableView!
     private var restoreButton: NSButton!
-    private let bannedEmpty = UI.wrapping()
+    private let bannedEmpty = UI.wrapping(fillsWidth: true)
     private var banned: [BannedTrack] = []
 
     init(model: AppModel, window: NSWindow?) {
@@ -70,11 +70,21 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     private func heading(_ key: String) -> NSTextField { UI.label(t(key), size: 14, bold: true) }
 
+    /// The room above a section heading (with the stack's spacing on both sides,
+    /// 24 pt), whatever the view before it: a hidden one takes its spacing along.
+    private func sectionGap() -> NSView {
+        let gap = NSView()
+        gap.heightAnchor.constraint(equalToConstant: 8).isActive = true
+        gap.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        return gap
+    }
+
     private func build() {
         // Libraries
-        let note = UI.wrapping(t("libraries.note"))
-        let (scroll, table) = UI.table(columns: [("enabled", 50), ("name", 180), ("location", 260), ("tracks", 90)], flexible: "location")
+        let note = UI.wrapping(t("libraries.note"), fillsWidth: true)
+        let (scroll, table) = UI.table(columns: [("enabled", 24), ("name", 200), ("location", 260), ("tracks", 90)], flexible: "location")
         self.table = table
+        table.tableColumns.first?.maxWidth = 24
         table.dataSource = self
         table.delegate = self
         table.target = self
@@ -181,17 +191,14 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
         let views: [NSView] = [
             heading("libraries.title"), note, scroll, addRow, buttons, testLabel,
-            heading("settings.playback"), deviceRow, crossfadeRow, normalizeBox, speakersBox, restoreRateBox, resumeBox,
-            micRow, micLevelRow,
-            heading("settings.general"), notifyBox, autostartBox, closeToTrayBox, sliderRow, skinRow, lookupRow,
-            heading("settings.banned"), bannedScroll, bannedEmpty, restoreButton,
-            heading("settings.language"), languagePopup,
-            dangerTitle, dangerRow,
+            sectionGap(), heading("settings.playback"), deviceRow, crossfadeRow, normalizeBox, speakersBox, restoreRateBox,
+            resumeBox, micRow, micLevelRow,
+            sectionGap(), heading("settings.general"), notifyBox, autostartBox, closeToTrayBox, sliderRow, skinRow, lookupRow,
+            sectionGap(), heading("settings.banned"), bannedScroll, bannedEmpty, restoreButton,
+            sectionGap(), heading("settings.language"), languagePopup,
+            sectionGap(), dangerTitle, dangerRow,
         ]
         let column = UI.column(views)
-        for after in [testLabel, micLevelRow, lookupRow, restoreButton, languagePopup] as [NSView] {
-            column.setCustomSpacing(22, after: after)
-        }
         for view in [note, scroll, testLabel, bannedScroll, bannedEmpty] as [NSView] {
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }

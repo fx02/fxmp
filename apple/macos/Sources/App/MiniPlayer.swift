@@ -167,6 +167,7 @@ final class MiniPlayerView: NSView, NSMenuDelegate {
         chip.isHidden = chip.text.isEmpty
         SkinPaint.retitle(playButton, np != nil && np?.paused == false ? "⏸" : "▶")
         playButton.toolTip = np?.paused == false ? model.t("player.pause") : model.t("player.resume")
+        playButton.setAccessibilityLabel(playButton.toolTip)
         banButton.isEnabled = np != nil
         sliders.position.superview?.isHidden = np == nil
     }

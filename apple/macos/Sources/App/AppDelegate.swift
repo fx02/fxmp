@@ -54,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sink = Sink()
     private var termSource: DispatchSourceSignal?
     private var instanceLock: InstanceLock?
+    private var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quitOnTerminateSignal()
@@ -80,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model = model
             sink.model = model
             buildMenu(model)
+            watchSpaceKey(model)
             let window = MainWindowController(model: model, mini: settings["mini"] as? Bool ?? false)
             mainWindow = window
             statusItem = StatusItemController(model: model) { [weak self] in self?.mainWindow?.show() }
@@ -148,6 +150,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             UI.showError(AppModel.message(error))
             NSApp.terminate(nil)
+        }
+    }
+
+    /// Space plays or pauses in fxmp's windows, as in other players, unless a text
+    /// field, a button or a menu takes it.
+    private func watchSpaceKey(_ model: AppModel) {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 49,
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  let window = event.window, window.attachedSheet == nil,
+                  window.isKind(of: NSPanel.self) == false else { return event }
+            let responder = window.firstResponder
+            if responder is NSText || responder is NSButton || responder is NSTextField { return event }
+            model.togglePause()
+            return nil
         }
     }
 

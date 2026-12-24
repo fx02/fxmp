@@ -35,7 +35,7 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     private var facetsFor: [UInt64] = []
     /// The playlist index to select once the list shows it (after a move).
     private var selectAfterLoad: Int?
-    private let emptyLabel = UI.wrapping()
+    private let emptyLabel = UI.wrapping(fillsWidth: true)
 
     /// Rows of the filtered playlist by row number, as far as loaded.
     private var rows: [Int: PlaylistRow] = [:]
@@ -81,7 +81,7 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
             popup.toolTip = t(key)
         }
         unknownYearBox = UI.checkbox(t("playlist.unknown_year"), self, #selector(filterChanged))
-        let manualHint = UI.wrapping(t("playlist.manual_hint"))
+        let manualHint = UI.wrapping(t("playlist.manual_hint"), fillsWidth: true)
 
         let (scroll, table) = UI.table(columns: [("track", 420), ("length", 70)], flexible: "track")
         self.table = table

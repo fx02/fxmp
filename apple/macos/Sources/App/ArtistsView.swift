@@ -45,7 +45,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     private let searchField = NSSearchField()
     private var outline: NSOutlineView!
     private var addButton: NSButton!
-    private let noteLabel = UI.wrapping()
+    private let noteLabel = UI.wrapping(fillsWidth: true)
     private var artists: [String]?
     private var shown: [ArtistNode] = []
     private var nodes: [String: ArtistNode] = [:]
