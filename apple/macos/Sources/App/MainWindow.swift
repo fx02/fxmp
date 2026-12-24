@@ -162,6 +162,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         (tabView?.selectedTabViewItem?.view as? ArtistsView)?.opensFirst = true
     }
 
+    /// For screenshots: the playlist with its genre filter open, two genres ticked.
+    func showPlaylistGenres() {
+        selectTab(.playlist)
+        (tabView?.selectedTabViewItem?.view as? PlaylistView)?.openGenreFilterForScreenshot()
+    }
+
     /// "Unreadable (3)".
     private func labelUnreadable() {
         tabView?.tabViewItem(at: Tab.unreadable.rawValue).label = Texts.unreadableTabLabel(model.unreadableCount, model.l10n)

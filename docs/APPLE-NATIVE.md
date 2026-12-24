@@ -266,7 +266,9 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   every known genre while searching; not for Unknown); refresh / cancel the
   scan, with its progress and result.
 - Playlist: every entry (loaded 200 at a time as it scrolls into view), the
-  current one in bold, played ones grey, filters by text, genre (several),
+  current one in bold, played ones grey, filters by text, genre (several, in
+  a popover with a search field and a checkbox per genre that stays open while
+  genres are ticked, as the web UI's list),
   year range and unknown year, Play filtered (what the filters leave becomes
   the playlist, then the filters clear), New empty playlist (with the web UI's
   question), Randomize, Remove,
@@ -405,7 +407,8 @@ next steps (see "Order of work").
 Checked only by screenshots and through the core's API so far, not by
 clicking: the context menus (the track menu with "Look up on" and its sites
 was opened for screenshots with `FXMP_NATIVE_SHOW`), opening a lookup in the
-browser, the genre filter's pull-down, the merge dialog, the reset and clear
+browser, the genre filter's popover (shown for screenshots with
+`FXMP_NATIVE_SHOW=playlist-genres`), the merge dialog, the reset and clear
 questions, switching the mini player on and off by its buttons, dragging the
 styled sliders (their hover and pressed looks were drawn for screenshots with
 `FXMP_NATIVE_SLIDER_STATE`), choosing a slider style, a player look, the
@@ -429,7 +432,8 @@ or paused (the pause or the play symbol),
 `mic` and `mini-mic` — the player or the mini player with the microphone
 question open, `track-menu` and `lookup-menu` — the player's track menu or
 its "Look up on" sites opened, `settings-mic` — Settings at the microphone
-setting, `tray-menu` — the menu bar item's menu opened, in the look of
+setting, `playlist-genres` — the playlist's genre filter open with two
+genres ticked, `tray-menu` — the menu bar item's menu opened, in the look of
 `FXMP_NATIVE_APPEARANCE`)
 to open a view for a screenshot, `FXMP_NATIVE_APPEARANCE` (`light`, `dark`)
 and `FXMP_NATIVE_SLIDER_STATE` (`hover`, `pressed`: every styled slider drawn
