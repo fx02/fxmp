@@ -5,7 +5,7 @@ through `crates/apple`); step 3, the macOS app, is in `apple/macos` (player,
 genres with merges, playlist with filters, moves and export, artists,
 unreadable files, SMB and local-folder libraries, playback and general
 settings, banned tracks, reset and clear, start at login, menu bar, media
-keys); the iOS app is not started (decided 2026-12-22).
+keys, the mini player, slider styles); the iOS app is not started (decided 2026-12-22).
 
 ## Goal
 
@@ -111,7 +111,7 @@ try core.shutdown()                   // on quit: saves playlist and settings
   `playlistAddAlbum`, `playAlbum`, `artists`, `albums`, `albumTracks`,
   `knownGenres`, `mergeGenre`, `unreadable`, `unreadableCount`,
   `retryUnreadable`, `resetSettings`, `clearLibrary`, `setRestoreRate`,
-  `currentSongText`, `shutdown`. Ids are `Int64`, indexes and milliseconds
+  `currentSongText`, `setMini`, `shutdown`. Ids are `Int64`, indexes and milliseconds
   `UInt64`; where hand-added tracks go is the enum `AddPosition` (`.next`:
   "Play next", `.end`: "Add to end").
 - `initLogging(logDir:)` (a free function, before `FxmpCore`): the core's log
@@ -168,7 +168,7 @@ and runs both: a fresh temporary data folder (removed at the end), the
 keychain service `fxmp-native-test` (nothing is written to it), reads of
 settings, libraries, genres, connection, scan, playlist, artists, unreadable
 files and the playlist's facets, a refused bad JSON and a refused `fxmp`
-service, a refused and an accepted genre merge, adding unknown tracks (none
+service, the mini player setting saved on and off, a refused and an accepted genre merge, adding unknown tracks (none
 added), Play filtered with nothing left (refused), the sample-rate setting,
 reset settings and clear library. It exits 1 on any failure.
 
@@ -271,6 +271,31 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   `ui/locales`, which the web UI does not use). About shows the version, the
   build (commit and date, written into `Info.plist` by the build script) and a
   link to the project page.
+- The mini player (the web UI's `btn-mini`, "Mini player (only this bar) /
+  full window"): the button next to Ban track swaps the window for a small
+  one with only the now-playing bar: "Artist – Title (Year)" with the genre
+  chip, position and time, previous / play / next / ban, back to the full
+  window, and the volume. The window is as high as the bar and only its width
+  changes; it opens the first time at the full window's top left corner and
+  then where it was left (`fxmp.mini`). Whether it is on is the setting `mini`
+  (saved through `setMini`), so fxmp starts again as the mini player. Show
+  window (menu bar item, Window menu, the Dock) shows the mini player while it
+  is on; a tab from the menus (Genres, Settings…) needs the full window and
+  switches back. Closing it is closing fxmp's window (keeps it in the menu
+  bar, or quits). Like the web UI's, it is not kept above other windows.
+- Slider styles (Settings → General → Sliders: Classic, Thin with a ring,
+  Thick bar, Split bar, Pill volume; `settings.sliders*`): kept on this
+  device only, as the web UI's `fxmp.look` in localStorage, in `look.json` in
+  the data folder (other keys of that file are kept). The position and
+  volume sliders of the player and the mini player are drawn by
+  `StyledSliderCell` from the numbers of `ui/style.css`, tested in
+  `Sources/Logic/SliderLook.swift`: a rounded track, filled up to the knob in
+  the accent colour (the volume in amber, except Classic), the style's knob
+  (white disc with a shadow, ring, a disc only while dragged, an upright bar
+  in a gap, none for the pill), a soft halo on hover and while dragged, dimmed
+  when disabled, colours for light and dark appearance (dark only from macOS
+  10.14). The mouse follows the same geometry as the drawing; a seek happens
+  when the slider is let go.
 - Copy current song ("Artist – Title (Year)" on the clipboard): in the Player
   menu, the menu bar item and the player's context menu (which also bans the
   track).
@@ -281,13 +306,16 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   quits like Cmd+Q (playlist and settings saved).
 
 Not done yet: the microphone settings (lower or pause the music while the
-microphone is in use, and the question bar of "Ask"), the mini player, the
-lookup service (its setting, "Look up on" and "Look up artist" in the track
-menus, Look up current song), the genre list's sections (known, unsupported,
-Unknown) and Play all, the slider style setting. Checked only by
-screenshots and through the core's API so far, not by clicking: the context
-menus, the genre filter's pull-down, the merge dialog and the reset and clear
-questions. Not yet tried on a real macOS 10.13 Mac.
+microphone is in use, and the question bar of "Ask"), the lookup service
+(its setting, "Look up on" and "Look up artist" in the track menus, Look up
+current song), the genre list's sections (known, unsupported, Unknown) and
+Play all, the player skin setting (Settings → Player look).
+Checked only by screenshots and through the core's API so far, not by
+clicking: the context menus, the genre filter's pull-down, the merge dialog,
+the reset and clear questions, switching the mini player on and off by its
+buttons, dragging the styled sliders (their hover and pressed looks were
+drawn for screenshots with `FXMP_NATIVE_SLIDER_STATE`) and choosing a slider
+style in Settings. Not yet tried on a real macOS 10.13 Mac.
 
 **Data during development.** The app always uses
 `~/Library/Application Support/hr.pvt.fxmp.native` and the keychain service
@@ -296,7 +324,12 @@ absolute folder) and `FXMP_NATIVE_KEYCHAIN_SERVICE`, so it can run on a
 throwaway folder, and `FXMP_NATIVE_SHOW` (`playlist`, `playlist-all` — plays
 every genre at the saved volume first, `artists`, `artists-open` — the first
 artist and album opened, `unreadable`, `settings`, `settings-end`, `editor`,
-`local`, `about`) to open a view for a screenshot.
+`local`, `about`, `player` — the restored track shown at 40 % and the volume
+at 65 % without playing, `mini` — the same in the mini player, `mini-empty`)
+to open a view for a screenshot, `FXMP_NATIVE_APPEARANCE` (`light`, `dark`)
+and `FXMP_NATIVE_SLIDER_STATE` (`hover`, `pressed`: every styled slider drawn
+so). On a throwaway data folder no window size or place is remembered (they
+would go to the real app's defaults).
 With `FXMP_NATIVE_DATA_DIR` set, start at login writes its LaunchAgent into
 `<that folder>/LaunchAgents`, never into `~/Library/LaunchAgents`:
 
