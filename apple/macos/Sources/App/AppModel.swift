@@ -46,8 +46,10 @@ enum Topic {
     case unreadable
     /// The library was cleared.
     case cleared
-    /// The slider style changed.
+    /// The slider style or the player skin changed.
     case look
+    /// The "Microphone in use" question opened or closed.
+    case mic
 }
 
 final class AppModel {
@@ -58,6 +60,8 @@ final class AppModel {
     private let lookFolder: URL
     /// Settings → Sliders (this device only).
     private(set) var sliderStyle: SliderStyle
+    /// Settings → Player look (this device only).
+    private(set) var playerSkin: PlayerSkin
 
     private(set) var l10n: L10n
     private(set) var nowPlaying: NowPlaying?
@@ -75,6 +79,10 @@ final class AppModel {
     /// How many files cannot be read (the Unreadable tab's count).
     private(set) var unreadableCount = 0
     private var unreadableReload: DispatchWorkItem?
+    /// The lookup sites, in menu order ("Look up on").
+    private(set) var lookupServices: [LookupService] = []
+    /// The "Microphone in use" question is open (the bar with Lower / Pause / Ignore).
+    private(set) var micAsking = false
 
     private struct Observer {
         weak var owner: AnyObject?
@@ -88,6 +96,7 @@ final class AppModel {
         self.localesFolder = localesFolder
         self.lookFolder = lookFolder
         self.sliderStyle = LookStore.sliders(in: lookFolder)
+        self.playerSkin = LookStore.skin(in: lookFolder)
         self.l10n = L10n(lang: L10n.languages.contains(language) ? language : "en", folder: localesFolder)
         self.volume = volume
     }
@@ -153,6 +162,12 @@ final class AppModel {
         reloadLibraries()
         reloadSettings()
         reloadUnreadableCount()
+        run({ try $0.lookupServices() }, done: { json in
+            self.lookupServices = (try? JSON.decode([LookupService].self, json)) ?? []
+            // Settings and the player name the default site.
+            self.changed(.settings)
+            self.changed(.nowPlaying)
+        })
     }
 
     func reloadUnreadableCount() {
@@ -269,12 +284,64 @@ final class AppModel {
         run({ try $0.playAlbum(artist: artist, album: album) })
     }
 
-    /// The menu of a track: copy, then (with an id) Play next and Add to end
-    /// (ui/app.js trackMenu, without the lookups).
+    // MARK: looking up
+
+    /// Opens the search for `artist` and `title` (the artist alone without a
+    /// title) on `service` (the default one when nil); nothing when looking up
+    /// is switched off.
+    func lookUp(service: String?, artist: String, title: String?) {
+        run({ try $0.lookupUrl(service: service, artist: artist, title: title) }, done: { self.open($0) })
+    }
+
+    /// "Look up current song" on the default service.
+    func lookUpCurrentSong() {
+        guard nowPlaying != nil else {
+            toast(t("err.nothing_playing"))
+            return
+        }
+        run({ try $0.currentLookupUrl() }, done: { self.open($0) }, failed: { self.toast($0) })
+    }
+
+    /// Looking up is switched off in Settings ("None").
+    var lookupOff: Bool { settings?.lookupService == "none" }
+
+    /// The default site's name, for "Click to look up on …".
+    var lookupServiceName: String {
+        let id = settings?.lookupService
+        return (lookupServices.first { $0.id == id } ?? lookupServices.first)?.name ?? ""
+    }
+
+    private func open(_ url: String?) {
+        guard let url = url else { return }
+        guard let link = URL(string: url), NSWorkspace.shared.open(link) else {
+            toast(t("err.open_browser", ["error": url]))
+            return
+        }
+    }
+
+    /// "Look up on" (a submenu of the sites) and "Look up artist".
+    private func lookupItems(artist: String, title: String) -> [NSMenuItem] {
+        let sites = NSMenu()
+        for service in lookupServices {
+            let id = service.id
+            sites.addItem(UI.menuItem(service.name) { [weak self] in self?.lookUp(service: id, artist: artist, title: title) })
+        }
+        let on = NSMenuItem(title: t("menu.lookup_on"), action: nil, keyEquivalent: "")
+        on.submenu = sites
+        var items = [on]
+        if !artist.trimmingCharacters(in: .whitespaces).isEmpty {
+            items.append(UI.menuItem(t("menu.lookup_artist")) { [weak self] in self?.lookUp(service: nil, artist: artist, title: nil) })
+        }
+        return items
+    }
+
+    /// The menu of a track: copy, look up, then (with an id) Play next and Add
+    /// to end (ui/app.js trackMenu).
     func trackMenuItems(artist: String, title: String, year: Int?, id: Int64?) -> [NSMenuItem] {
         var items = [UI.menuItem(t("menu.copy_song")) { [weak self] in
             self?.copyTrack(artist: artist, title: title, year: year)
         }]
+        items += lookupItems(artist: artist, title: title)
         if let id = id {
             items.append(.separator())
             items.append(UI.menuItem(t("menu.play_next")) { [weak self] in self?.addToPlaylist([id], at: .next) })
@@ -284,7 +351,7 @@ final class AppModel {
     }
 
     /// The now-playing menu of the player and the mini player: copy the song,
-    /// Never play again (ui/app.js nowPlayingMenu, without the lookups).
+    /// look it up, Never play again (ui/app.js nowPlayingMenu).
     func fillNowPlayingMenu(_ menu: NSMenu) {
         menu.removeAllItems()
         guard let np = nowPlaying else { return }
@@ -357,6 +424,27 @@ final class AppModel {
         changed(.look)
     }
 
+    // MARK: microphone
+
+    /// The answer to "Microphone in use": `lower`, `pause` or `ignore`.
+    func micRespond(_ answer: String) {
+        micAsking = false
+        changed(.mic)
+        run({ try $0.micRespond(answer: answer) })
+    }
+
+    /// Settings → Player look: kept on this device, shown at once by the bar.
+    func setPlayerSkin(_ skin: PlayerSkin) {
+        guard skin != playerSkin else { return }
+        playerSkin = skin
+        do {
+            try LookStore.setSkin(skin, in: lookFolder)
+        } catch {
+            NSLog("fxmp: player look not saved: %@", error.localizedDescription)
+        }
+        changed(.look)
+    }
+
     /// The mini player on or off, saved for the next start.
     func saveMini(_ on: Bool) {
         run({ try $0.setMini(on: on) }, failed: { text in NSLog("fxmp: %@", text) })
@@ -400,6 +488,9 @@ final class AppModel {
             let work = DispatchWorkItem { [weak self] in self?.reloadUnreadableCount() }
             unreadableReload = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+        case "mic-ask":
+            micAsking = json.trimmingCharacters(in: .whitespaces) == "true"
+            changed(.mic)
         case "libraries-changed":
             reloadLibraries()
         case "audio-changed":

@@ -44,6 +44,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(entry(t("player.next"), #selector(next)))
         menu.addItem(entry(t("player.previous"), #selector(previous)))
         menu.addItem(.separator())
+        let lookUp = entry(t("tray.lookup_current"), #selector(lookUpCurrent))
+        lookUp.isEnabled = model.nowPlaying != nil && !model.lookupOff
+        menu.addItem(lookUp)
         let copy = entry(t("tray.copy_current"), #selector(copyCurrent))
         copy.isEnabled = model.nowPlaying != nil
         menu.addItem(copy)
@@ -63,6 +66,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func previous() { model.previous() }
     @objc private func show() { showWindow() }
     @objc private func copyCurrent() { model.copyCurrentSong() }
+    @objc private func lookUpCurrent() { model.lookUpCurrentSong() }
     @objc private func quit() { NSApp.terminate(nil) }
 }
 

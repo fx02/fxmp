@@ -42,6 +42,8 @@ enum SliderPalette {
 final class StyledSliderCell: NSSliderCell {
     var style: SliderStyle = .classic
     var role: SliderRole = .seek
+    /// The player skin's colours (nil: the window's).
+    var skin: SkinColors?
     var hovered = false
     var pressed = false
 
@@ -58,9 +60,10 @@ final class StyledSliderCell: NSSliderCell {
     // MARK: drawing
 
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
-        let dark = SliderPalette.isDark(controlView)
+        let dark = skin?.isDark ?? SliderPalette.isDark(controlView)
         let parts = layout(in: cellFrame)
-        let color = SliderPalette.color(role, style, dark: dark)
+        let color = skin.map { SkinPaint.color(role == .seek ? $0.seek : $0.volume) }
+            ?? SliderPalette.color(role, style, dark: dark)
         let alpha: CGFloat = isEnabled ? 1 : 0.4
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
@@ -69,7 +72,7 @@ final class StyledSliderCell: NSSliderCell {
         let radius = track.height / 2
         let capsule = NSBezierPath(roundedRect: track, xRadius: radius, yRadius: radius)
         // Hover darkens the empty track a little, as the pointer is over it.
-        let empty = SliderPalette.track(dark: dark)
+        let empty = skin.map { SkinPaint.color($0.track) } ?? SliderPalette.track(dark: dark)
         let emptyColor = hovered && isEnabled ? empty.withAlphaComponent(empty.alphaComponent * 1.45) : empty
 
         if style == .split {
@@ -139,7 +142,7 @@ final class StyledSliderCell: NSSliderCell {
             rim.lineWidth = 0.5
             rim.stroke()
         case .ring(let width):
-            SliderPalette.surface(dark: dark).withAlphaComponent(alpha).setFill()
+            surface(dark: dark).withAlphaComponent(alpha).setFill()
             NSBezierPath(ovalIn: rect).fill()
             color.withAlphaComponent(alpha).setStroke()
             let ring = NSBezierPath(ovalIn: rect.insetBy(dx: width / 2, dy: width / 2))
@@ -148,7 +151,7 @@ final class StyledSliderCell: NSSliderCell {
         case .solid:
             color.withAlphaComponent(alpha).setFill()
             NSBezierPath(ovalIn: rect).fill()
-            SliderPalette.surface(dark: dark).withAlphaComponent(0.9 * alpha).setStroke()
+            surface(dark: dark).withAlphaComponent(0.9 * alpha).setStroke()
             let rim = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
             rim.lineWidth = 2
             rim.stroke()
@@ -157,6 +160,10 @@ final class StyledSliderCell: NSSliderCell {
             let r = rect.width / 2
             NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
         }
+    }
+
+    private func surface(dark: Bool) -> NSColor {
+        skin.map { SkinPaint.color($0.surface) } ?? SliderPalette.surface(dark: dark)
     }
 
     override func drawBar(inside rect: NSRect, flipped: Bool) {}
@@ -234,6 +241,14 @@ final class StyledSlider: NSSlider {
         set {
             styledCell.style = newValue
             invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+
+    var skin: SkinColors? {
+        get { styledCell.skin }
+        set {
+            styledCell.skin = newValue
             needsDisplay = true
         }
     }

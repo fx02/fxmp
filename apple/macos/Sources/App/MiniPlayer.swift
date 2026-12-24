@@ -15,11 +15,15 @@ final class ChipView: NSView {
             toolTip = text
         }
     }
+    /// The player skin's chip (nil: the accent's soft colour).
+    var skin: SkinFill? {
+        didSet { needsDisplay = true }
+    }
     private let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
     private let padding = NSSize(width: 8, height: 2)
 
     private func attributes(dark: Bool) -> [NSAttributedString.Key: Any] {
-        [.font: font, .foregroundColor: SliderPalette.accent(dark: dark)]
+        [.font: font, .foregroundColor: skin.map { SkinPaint.color($0.text) } ?? SliderPalette.accent(dark: dark)]
     }
 
     override var intrinsicContentSize: NSSize {
@@ -32,9 +36,22 @@ final class ChipView: NSView {
         let dark = SliderPalette.isDark(self)
         let soft = dark ? NSColor(srgbRed: 0x23 / 255, green: 0x36 / 255, blue: 0x2f / 255, alpha: 1)
             : NSColor(srgbRed: 0xe3 / 255, green: 0xf1 / 255, blue: 0xed / 255, alpha: 1)
-        soft.setFill()
         let r = bounds.height / 2
-        NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r).fill()
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: r - 0.5, yRadius: r - 0.5)
+        if let skin = skin {
+            if let fill = skin.fill {
+                SkinPaint.color(fill, alpha: skin.fillAlpha).setFill()
+                shape.fill()
+            }
+            if let border = skin.border {
+                SkinPaint.color(border).setStroke()
+                shape.lineWidth = 1
+                shape.stroke()
+            }
+        } else {
+            soft.setFill()
+            shape.fill()
+        }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         var attrs = attributes(dark: dark)
@@ -56,15 +73,21 @@ final class MiniPlayerView: NSView, NSMenuDelegate {
     private let chip = ChipView()
     private var playButton: NSButton!
     private var banButton: NSButton!
+    private var barButtons: [NSButton] = []
+    private var textRow: NSStackView!
     private let sliders: NowPlayingSliders
+    private let micBar: MicBar
 
     init(model: AppModel, onExpand: @escaping () -> Void) {
         self.model = model
         self.onExpand = onExpand
         sliders = NowPlayingSliders(model: model)
+        micBar = MicBar(model: model)
         super.init(frame: .zero)
         build()
-        model.observe(self, [.nowPlaying]) { [weak self] in self?.showTrack() }
+        model.observe(self, [.nowPlaying, .settings]) { [weak self] in self?.showTrack() }
+        model.observe(self, [.look]) { [weak self] in self?.showSkin() }
+        showSkin()
         showTrack()
     }
 
@@ -88,12 +111,13 @@ final class MiniPlayerView: NSView, NSMenuDelegate {
         sliders.volume.setContentHuggingPriority(.defaultLow, for: .horizontal)
         sliders.volume.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
 
-        let textRow = UI.row([trackLabel, chip])
+        barButtons = [previous, next, banButton, expand]
+        textRow = UI.row([trackLabel, chip])
         let positionRow = UI.row([sliders.position, sliders.time], spacing: 8)
         let controls = UI.row([previous, playButton, next, banButton, expand, sliders.volume], spacing: 4)
         controls.setCustomSpacing(12, after: expand)
-        let column = UI.column([textRow, positionRow, controls])
-        for view in [textRow, positionRow, controls] {
+        let column = UI.column([textRow, positionRow, micBar, controls])
+        for view in [textRow!, positionRow, micBar, controls] {
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
         UI.fill(self, with: column, inset: 12)
@@ -101,6 +125,7 @@ final class MiniPlayerView: NSView, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         self.menu = menu
+        trackLabel.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(lookUp)))
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -112,15 +137,35 @@ final class MiniPlayerView: NSView, NSMenuDelegate {
     @objc private func togglePause() { model.togglePause() }
     @objc private func ban() { model.banCurrent() }
     @objc private func expandWindow() { onExpand() }
+    @objc private func lookUp() {
+        if model.nowPlaying != nil && !model.lookupOff { model.lookUpCurrentSong() }
+    }
+
+    /// Settings → Player look: the bar's colours (Classic: the window's).
+    private func showSkin() {
+        let skin = model.playerSkin.colors
+        SkinPaint.background(self, skin)
+        let box = skin?.textBox
+        SkinPaint.box(textRow, box, radius: 12)
+        textRow.edgeInsets = box == nil ? NSEdgeInsetsZero : NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+        trackLabel.textColor = box.map { SkinPaint.color($0.text) } ?? skin.map { SkinPaint.color($0.text) } ?? .labelColor
+        chip.skin = skin?.chip
+        for button in barButtons {
+            SkinPaint.button(button, skin?.button, radius: CGFloat(skin?.buttonRadius ?? 0))
+        }
+        SkinPaint.button(playButton, skin?.play, radius: CGFloat(skin?.buttonRadius ?? 0), round: skin?.playRound ?? false)
+        window?.contentView?.needsLayout = true
+    }
 
     private func showTrack() {
         let np = model.nowPlaying
         let label = np.map { Texts.trackLabel(artist: $0.artist, title: $0.title, year: $0.year) } ?? "—"
         trackLabel.stringValue = label.isEmpty ? "—" : label
-        trackLabel.toolTip = np.map { [label, $0.album].filter { !$0.isEmpty }.joined(separator: " · ") }
+        let hint = model.lookupOff ? "" : model.t("player.lookup_hint", ["service": model.lookupServiceName])
+        trackLabel.toolTip = np.map { [label, $0.album, hint].filter { !$0.isEmpty }.joined(separator: " · ") }
         chip.text = np?.genreDisplay ?? ""
         chip.isHidden = chip.text.isEmpty
-        playButton.title = np != nil && np?.paused == false ? "⏸" : "▶"
+        SkinPaint.retitle(playButton, np != nil && np?.paused == false ? "⏸" : "▶")
         playButton.toolTip = np?.paused == false ? model.t("player.pause") : model.t("player.resume")
         banButton.isEnabled = np != nil
         sliders.position.superview?.isHidden = np == nil
@@ -145,7 +190,7 @@ final class MiniPlayerController: NSWindowController, NSWindowDelegate {
         build()
         model.observe(self, [.language]) { [weak self] in self?.build() }
         // The bar grows when a track starts (its position row shows).
-        model.observe(self, [.nowPlaying]) { [weak self] in
+        model.observe(self, [.nowPlaying, .mic, .look]) { [weak self] in
             DispatchQueue.main.async { self?.fitHeight() }
         }
     }

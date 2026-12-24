@@ -24,25 +24,38 @@ enum SliderRole {
 }
 
 /// The look of this device (`look.json` in the data folder, like the web UI's
-/// `fxmp.look` in localStorage): the slider style.
+/// `fxmp.look` in localStorage): the slider style and the player skin.
 enum LookStore {
     static let fileName = "look.json"
 
     static func sliders(in folder: URL) -> SliderStyle {
-        let url = folder.appendingPathComponent(fileName)
-        guard let data = try? Data(contentsOf: url),
-              let look = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return .classic }
-        return SliderStyle(stored: look["sliders"] as? String)
+        SliderStyle(stored: read(folder)["sliders"] as? String)
     }
 
-    /// Keeps the other keys of the file (the web UI's look also has a skin).
+    static func skin(in folder: URL) -> PlayerSkin {
+        PlayerSkin(stored: read(folder)["skin"] as? String)
+    }
+
+    /// Keeps the other keys of the file.
     static func setSliders(_ style: SliderStyle, in folder: URL) throws {
+        try set("sliders", style.rawValue, in: folder)
+    }
+
+    static func setSkin(_ skin: PlayerSkin, in folder: URL) throws {
+        try set("skin", skin.rawValue, in: folder)
+    }
+
+    private static func read(_ folder: URL) -> [String: Any] {
         let url = folder.appendingPathComponent(fileName)
-        var look = ((try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+        return ((try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
             as? [String: Any]) ?? [:]
-        look["sliders"] = style.rawValue
+    }
+
+    private static func set(_ key: String, _ value: String, in folder: URL) throws {
+        var look = read(folder)
+        look[key] = value
         let data = try JSONSerialization.data(withJSONObject: look, options: [.sortedKeys])
-        try data.write(to: url, options: .atomic)
+        try data.write(to: folder.appendingPathComponent(fileName), options: .atomic)
     }
 }
 

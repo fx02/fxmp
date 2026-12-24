@@ -1,9 +1,10 @@
 // Settings, in a scroll view: the libraries (add an SMB server or a local
 // folder, edit, switch on/off, remove, test, refresh), playback (output device,
 // crossfade, normalization, all speakers, the headset's sample rate after
-// calls, resume), general switches (notifications, start at login, keep in the
-// menu bar), the banned tracks, the language and the danger zone (reset the
-// settings, clear the library).
+// calls, resume, what happens while the microphone is in use), general switches
+// (notifications, start at login, keep in the menu bar, slider style, player
+// look, default lookup service), the banned tracks, the language and the danger zone (reset
+// the settings, clear the library).
 
 import AppKit
 
@@ -35,6 +36,12 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var autostartBox: NSButton!
     private var closeToTrayBox: NSButton!
     private let sliderStylePopup = NSPopUpButton()
+    private let micPopup = NSPopUpButton()
+    private let micLevelSlider = NSSlider(value: 20, minValue: 0, maxValue: 80, target: nil, action: nil)
+    private let micLevelLabel = UI.label("")
+    private let lookupPopup = NSPopUpButton()
+    private let skinPopup = NSPopUpButton()
+    private var micRow: NSView!
 
     private var bannedTable: NSTableView!
     private var restoreButton: NSButton!
@@ -101,6 +108,26 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         speakersBox = UI.checkbox(t("settings.fill_speakers"), self, #selector(speakersChanged))
         restoreRateBox = UI.checkbox(t("settings.restore_rate"), self, #selector(restoreRateChanged))
         resumeBox = UI.checkbox(t("settings.resume_autoplay"), self, #selector(resumeChanged))
+        // The web UI's "Only these apps" is for Windows: macOS cannot tell which app it is.
+        for (mode, key) in [("off", "settings.mic_off"), ("ask", "settings.mic_ask"),
+                            ("lower", "settings.mic_lower"), ("pause", "settings.mic_pause")] {
+            micPopup.addItem(withTitle: t(key))
+            micPopup.lastItem?.representedObject = mode
+        }
+        micPopup.target = self
+        micPopup.action = #selector(micChanged)
+        micPopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        micRow = UI.row([UI.label(t("settings.mic_duck")), micPopup])
+        micLevelSlider.target = self
+        micLevelSlider.action = #selector(micLevelMoved)
+        micLevelSlider.numberOfTickMarks = 17
+        micLevelSlider.allowsTickMarkValuesOnly = true
+        micLevelSlider.isContinuous = true
+        micLevelSlider.widthAnchor.constraint(equalToConstant: 160).isActive = true
+        // As wide as its longest text, so the slider stays put while it moves.
+        let widest = (t("settings.mic_level", ["n": 80]) as NSString).size(withAttributes: [.font: micLevelLabel.font!])
+        micLevelLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: ceil(widest.width) + 4).isActive = true
+        let micLevelRow = UI.row([micLevelLabel, micLevelSlider])
 
         // General
         notifyBox = UI.checkbox(t("settings.notify"), self, #selector(notifyChanged))
@@ -114,6 +141,17 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         sliderStylePopup.target = self
         sliderStylePopup.action = #selector(sliderStyleChosen)
         let sliderRow = UI.row([UI.label(t("settings.sliders")), sliderStylePopup])
+        for skin in PlayerSkin.allCases {
+            skinPopup.addItem(withTitle: t(skin.labelKey))
+            skinPopup.lastItem?.representedObject = skin.rawValue
+            if skin == model.playerSkin { skinPopup.select(skinPopup.lastItem) }
+        }
+        skinPopup.target = self
+        skinPopup.action = #selector(skinChosen)
+        let skinRow = UI.row([UI.label(t("settings.skin")), skinPopup])
+        lookupPopup.target = self
+        lookupPopup.action = #selector(lookupChosen)
+        let lookupRow = UI.row([UI.label(t("settings.lookup_service")), lookupPopup])
 
         // Banned tracks
         let (bannedScroll, bannedTable) = UI.table(columns: [("track", 400)], flexible: "track")
@@ -144,13 +182,14 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let views: [NSView] = [
             heading("libraries.title"), note, scroll, addRow, buttons, testLabel,
             heading("settings.playback"), deviceRow, crossfadeRow, normalizeBox, speakersBox, restoreRateBox, resumeBox,
-            heading("settings.general"), notifyBox, autostartBox, closeToTrayBox, sliderRow,
+            micRow, micLevelRow,
+            heading("settings.general"), notifyBox, autostartBox, closeToTrayBox, sliderRow, skinRow, lookupRow,
             heading("settings.banned"), bannedScroll, bannedEmpty, restoreButton,
             heading("settings.language"), languagePopup,
             dangerTitle, dangerRow,
         ]
         let column = UI.column(views)
-        for after in [testLabel, resumeBox, sliderRow, restoreButton, languagePopup] as [NSView] {
+        for after in [testLabel, micLevelRow, lookupRow, restoreButton, languagePopup] as [NSView] {
             column.setCustomSpacing(22, after: after)
         }
         for view in [note, scroll, testLabel, bannedScroll, bannedEmpty] as [NSView] {
@@ -185,6 +224,16 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         ])
         testLabel.isHidden = true
         updateButtons()
+    }
+
+    /// Scrolls the microphone setting to the top (for screenshots).
+    func scrollToMicrophone() {
+        DispatchQueue.main.async {
+            guard let scroll = self.subviews.first as? NSScrollView, let document = scroll.documentView else { return }
+            self.layoutSubtreeIfNeeded()
+            let frame = self.micRow.convert(self.micRow.bounds, to: document)
+            document.scroll(NSPoint(x: 0, y: frame.minY - 8))
+        }
     }
 
     func scrollToEnd() {
@@ -238,6 +287,48 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         autostartBox.state = s.autostart ? .on : .off
         closeToTrayBox.state = s.closeToTray ? .on : .off
         selectDevice(s.device)
+        let mode = s.micDuck ?? "lower"
+        micPopup.select(micPopup.itemArray.first { $0.representedObject as? String == mode })
+        micLevelSlider.integerValue = s.micLevel ?? 20
+        showMicLevel()
+        fillLookupServices()
+    }
+
+    private func showMicLevel() {
+        micLevelLabel.stringValue = t("settings.mic_level", ["n": micLevelSlider.integerValue])
+    }
+
+    /// The sites, then "None (a click opens nothing)".
+    private func fillLookupServices() {
+        lookupPopup.removeAllItems()
+        let saved = model.settings?.lookupService ?? "lastfm"
+        for service in model.lookupServices {
+            lookupPopup.addItem(withTitle: service.name)
+            lookupPopup.lastItem?.representedObject = service.id
+        }
+        lookupPopup.addItem(withTitle: t("settings.lookup_none"))
+        lookupPopup.lastItem?.representedObject = "none"
+        lookupPopup.select(lookupPopup.itemArray.first { $0.representedObject as? String == saved })
+    }
+
+    @objc private func micChanged() { saveMic() }
+
+    @objc private func micLevelMoved() {
+        showMicLevel()
+        // Saved when the slider is let go.
+        if NSApp.currentEvent?.type != .leftMouseDragged { saveMic() }
+    }
+
+    private func saveMic() {
+        let mode = micPopup.selectedItem?.representedObject as? String ?? "lower"
+        let level = UInt8(max(0, min(80, micLevelSlider.integerValue)))
+        let apps = model.settings?.micApps ?? ""
+        model.changeSetting { try $0.setMic(mode: mode, level: level, apps: apps) }
+    }
+
+    @objc private func lookupChosen() {
+        guard let id = lookupPopup.selectedItem?.representedObject as? String else { return }
+        model.changeSetting { try $0.setLookupService(service: id) }
     }
 
     private var deviceNames: [String] = []
@@ -445,6 +536,11 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     @objc private func sliderStyleChosen() {
         guard let raw = sliderStylePopup.selectedItem?.representedObject as? String else { return }
         model.setSliderStyle(SliderStyle(stored: raw))
+    }
+
+    @objc private func skinChosen() {
+        guard let raw = skinPopup.selectedItem?.representedObject as? String else { return }
+        model.setPlayerSkin(PlayerSkin(stored: raw))
     }
 
     @objc private func languageChosen() {

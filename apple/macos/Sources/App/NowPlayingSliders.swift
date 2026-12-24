@@ -33,6 +33,7 @@ final class NowPlayingSliders {
         model.observe(self, [.nowPlaying]) { [weak self] in self?.showTrack() }
         model.observe(self, [.volume]) { [weak self] in self?.showVolume() }
         model.observe(self, [.look]) { [weak self] in self?.showStyle() }
+        showStyle()
         showTrack()
     }
 
@@ -95,5 +96,9 @@ final class NowPlayingSliders {
     private func showStyle() {
         position.style = model.sliderStyle
         volume.style = model.sliderStyle
+        let skin = model.playerSkin.colors
+        position.skin = skin
+        volume.skin = skin
+        time.textColor = skin.map { SkinPaint.color($0.muted) } ?? .secondaryLabelColor
     }
 }

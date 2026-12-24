@@ -288,8 +288,24 @@ try! LookStore.setSliders(.thin, in: lookDir)
 expect(LookStore.sliders(in: lookDir).rawValue, "thin", "the style is kept")
 expect(String(decoding: try! Data(contentsOf: lookDir.appendingPathComponent("look.json")), as: UTF8.self),
        #"{"skin":"night","sliders":"thin"}"#, "other keys of the look stay")
+expect(LookStore.skin(in: lookDir).rawValue, "night", "the web UI's skin key is read")
+try! LookStore.setSkin(.tonal, in: lookDir)
+expect(String(decoding: try! Data(contentsOf: lookDir.appendingPathComponent("look.json")), as: UTF8.self),
+       #"{"skin":"tonal","sliders":"thin"}"#, "the skin is kept with the slider style")
 try! Data("not json".utf8).write(to: lookDir.appendingPathComponent("look.json"))
 expect(LookStore.sliders(in: lookDir).rawValue, "classic", "a broken look file: Classic")
+expect(LookStore.skin(in: lookDir).rawValue, "classic", "a broken look file: the Classic skin")
+expect(PlayerSkin(stored: "neon").rawValue, "classic", "an unknown skin is Classic")
+expectTrue(PlayerSkin.classic.colors == nil, "Classic keeps the window's colours")
+expectTrue(PlayerSkin.allCases.allSatisfy { en.t($0.labelKey) != $0.labelKey && hr.t($0.labelKey) != $0.labelKey },
+           "every skin has its name in both languages")
+expectTrue(PlayerSkin.night.colors?.seek == 0xff7a59 && PlayerSkin.night.colors?.volume == 0x5cb8a4,
+           "Night's slider colours from ui/style.css")
+expectTrue(PlayerSkin.tonal.colors?.textBox?.fill == 0x3b5ba9 && PlayerSkin.light.colors?.textBox == nil,
+           "only Tonal puts the text in a box")
+expectTrue(PlayerSkin.light.colors?.playRound == true, "Light's play button is round")
+expectTrue(PlayerSkin.night.colors!.isDark && !PlayerSkin.light.colors!.isDark && !PlayerSkin.tonal.colors!.isDark,
+           "only Night is a dark bar")
 try? FileManager.default.removeItem(at: lookDir)
 
 let bounds = CGRect(x: 0, y: 0, width: 200, height: 24)

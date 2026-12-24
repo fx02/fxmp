@@ -94,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             #if DEBUG
             // For screenshots: FXMP_NATIVE_APPEARANCE=light|dark, and FXMP_NATIVE_SHOW=genres|playlist|
             // playlist-all|artists|artists-open|unreadable|settings|settings-end|editor|local|about|
-            // player|mini|mini-empty.
+            // player|mini|mini-empty|mic|mini-mic|track-menu|lookup-menu|settings-mic.
             let environment = ProcessInfo.processInfo.environment
             if #available(macOS 10.14, *), let look = environment["FXMP_NATIVE_APPEARANCE"] {
                 NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
@@ -106,6 +106,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 showPausedTrack(model)
                 window.setMini(true)
             case "mini-empty"?: window.setMini(true)
+            case "mic"?:
+                showPausedTrack(model)
+                model.handle(event: "mic-ask", json: "true")
+            case "mini-mic"?:
+                showPausedTrack(model)
+                model.handle(event: "mic-ask", json: "true")
+                window.setMini(true)
+            case "track-menu"?, "lookup-menu"?:
+                showPausedTrack(model)
+                let lookUp = environment["FXMP_NATIVE_SHOW"] == "lookup-menu"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { window.popUpTrackMenu(lookUp: lookUp) }
+            case "settings-mic"?: window.showSettingsMicrophone()
             case "playlist"?: window.selectTab(.playlist)
             case "artists"?: window.selectTab(.artists)
             case "artists-open"?: window.showArtistsOpened()
@@ -250,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controls.addItem(item(t("player.next"), #selector(nextTrack), String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))))
         controls.addItem(item(t("player.previous"), #selector(previousTrack), String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))))
         controls.addItem(.separator())
+        controls.addItem(item(t("tray.lookup_current"), #selector(lookUpCurrent), ""))
         controls.addItem(item(t("tray.copy_current"), #selector(copyCurrent), ""))
         controls.addItem(.separator())
         controls.addItem(item(t("tabs.genres"), #selector(showGenres), "1"))
@@ -290,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func previousTrack() { model?.previous() }
     @objc private func showMain() { mainWindow?.show() }
     @objc private func copyCurrent() { model?.copyCurrentSong() }
+    @objc private func lookUpCurrent() { model?.lookUpCurrentSong() }
     @objc private func showGenres() { mainWindow?.selectTab(.genres) }
     @objc private func showPlaylist() { mainWindow?.selectTab(.playlist) }
     @objc private func showArtists() { mainWindow?.selectTab(.artists) }

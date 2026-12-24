@@ -140,6 +140,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if scrolledToEnd { (tabView?.selectedTabViewItem?.view as? SettingsView)?.scrollToEnd() }
     }
 
+    /// For screenshots: Settings scrolled to the microphone setting.
+    func showSettingsMicrophone() {
+        selectTab(.settings)
+        (tabView?.selectedTabViewItem?.view as? SettingsView)?.scrollToMicrophone()
+    }
+
+    /// For screenshots: the now-playing menu, opened over the player (with
+    /// `lookUp`: its "Look up on" sites).
+    func popUpTrackMenu(lookUp: Bool) {
+        guard let player = window?.contentView?.subviews.first(where: { $0 is PlayerView }) else { return }
+        let menu = NSMenu()
+        model.fillNowPlayingMenu(menu)
+        let shown = lookUp ? (menu.items.first { $0.submenu != nil }?.submenu ?? menu) : menu
+        shown.popUp(positioning: nil, at: NSPoint(x: 40, y: 40), in: player)
+    }
+
     /// For screenshots: the Artists tab with its first artist and album open.
     func showArtistsOpened() {
         selectTab(.artists)

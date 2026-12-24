@@ -270,6 +270,20 @@ struct AppSettings: Decodable {
     let mini: Bool?
     /// "Restore the headset's sample rate after calls"; on unless saved off.
     let restoreRate: Bool?
+    /// While the microphone is in use: `off`, `ask`, `lower` or `pause`.
+    let micDuck: String?
+    /// The lowered volume, in % of the set one.
+    let micLevel: Int?
+    /// The apps that count (Windows only); kept as it is when saving.
+    let micApps: String?
+    /// The default lookup site's id, or `none`.
+    let lookupService: String?
+}
+
+/// A lookup site (`LookupServiceInfo`).
+struct LookupService: Decodable, Equatable {
+    let id: String
+    let name: String
 }
 
 /// A banned track (`BannedTrack`).
