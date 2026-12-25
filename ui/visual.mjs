@@ -387,7 +387,11 @@ export function createVisual({ t, invoke, Channel, mobile, paused, song }) {
     sync();
   }
   canvas.addEventListener("webglcontextlost", contextLost);
-  document.addEventListener("visibilitychange", sync);
+  document.addEventListener("visibilitychange", () => {
+    sync();
+    // Android shows its bars again after another app was in front.
+    if (mobile && full && !document.hidden) invoke("visual_fullscreen", { on: true }).catch(() => {});
+  });
   // The tab, the mini player, Android's menu: the stage gets or loses its size.
   new ResizeObserver(sync).observe(stage);
   texts();

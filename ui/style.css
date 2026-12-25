@@ -567,7 +567,7 @@ body.mobile.home.skin-tonal .now-controls button.icon { border-radius: 28px; }
 body.mobile.home.skin-tonal #btn-pause { width: 88px; border-radius: 24px; }
 
 /* Visualization: the picture fills its tab, or the whole screen. */
-main:has(> .viz:not([hidden])) { display: flex; overflow: hidden; }
+main.fills { display: flex; overflow: hidden; }
 .viz { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0; background: #000; }
 .viz-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: manipulation; }
 #viz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; transition: opacity 0.4s; }

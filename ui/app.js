@@ -249,6 +249,7 @@ function showTab(name) {
     b.setAttribute("aria-selected", String(active));
   }
   for (const p of document.querySelectorAll(".panel")) p.hidden = p.id !== `tab-${name}`;
+  document.querySelector("main").classList.toggle("fills", name === "visual");
   $("menu").hidden = true;
   if (name === "artists") loadArtists();
   if (name === "playlist") showPlaylist();
