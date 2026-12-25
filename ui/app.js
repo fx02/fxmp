@@ -4,6 +4,7 @@ import {
   connStatusText,
   connProblem,
   CONN_PROBLEMS,
+  isConnecting,
   genreSections,
   trackLabel,
   filterGenres,
@@ -294,11 +295,17 @@ function lookupServiceName(id) {
   return s ? s.name : "";
 }
 
+/** The playing track; "Connecting…" while nothing plays and the music is still being reached. */
+function renderNowLabel() {
+  const connecting = !state.nowPlaying && state.configured && isConnecting(state.status);
+  $("np-label").textContent = connecting ? t("conn.connecting") : trackLabel(state.nowPlaying);
+}
+
 function renderNowPlaying(np) {
   const changed = (np && np.id) !== (state.nowPlaying && state.nowPlaying.id);
   state.nowPlaying = np;
   const label = $("np-label");
-  label.textContent = trackLabel(np);
+  renderNowLabel();
   label.disabled = !np;
   const id = state.settings && state.settings.lookup_service;
   const hint = id === "none" ? "" : t("player.lookup_hint", { service: lookupServiceName(id) });
@@ -970,6 +977,7 @@ async function onExport() {
 function renderStatus(payload, checking = false) {
   state.status = payload;
   state.statusChecking = checking;
+  renderNowLabel();
   const dot = $("conn-dot");
   dot.className = "dot" + (payload ? ` ${payload.status}` : "");
   $("conn-text").textContent = payload

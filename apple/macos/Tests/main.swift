@@ -72,6 +72,8 @@ let auth = status("""
 """)
 expect(Texts.connStatusText(auth, en), "nas refused the password for zz", "auth names host and user")
 expectTrue(Texts.isProblem(auth), "auth is a problem")
+expectTrue(Texts.isConnecting(nil), "no answer yet is connecting")
+expectTrue(!Texts.isConnecting(auth), "a wrong password is not connecting")
 let notFound = status("""
 {"status":"notfound","libraries":[{"id":1,"name":"","status":"notfound","failed":{"which":"primary","host":"nas","share":"/Music","root":"/MP3/","username":"zz"}}]}
 """)

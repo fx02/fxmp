@@ -22,6 +22,8 @@ use crate::settings::{Library, LibrarySource, ServerConfig, Settings};
 
 /// How often an unreachable server or a missing folder is checked again.
 pub const RETRY: Duration = Duration::from_secs(15);
+/// The monitor's first retry; each further one waits twice as long, up to [`RETRY`].
+const RETRY_FIRST: Duration = Duration::from_secs(2);
 
 /// Connection state of a library, shown in the UI (`connection-status` event).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1008,13 +1010,15 @@ impl MusicSource for AppSource {
 
 /// Keeps the libraries' status current. Probes every library in use when woken
 /// (settings saved, a track failed, playback moved to the secondary) and, while one
-/// is down or on its backup, every [`RETRY`] (a disk plugged back in is seen within
-/// that). A wrong password is not retried until the settings change, so the account
+/// is down or on its backup, after [`RETRY_FIRST`] and then ever longer, up to every
+/// [`RETRY`]: macOS refuses the first connection while it asks for the local network,
+/// and the music should start soon after Allow. A wrong password is not retried until the settings change, so the account
 /// is not locked out. Every status from a wake is reported; timed retries report
 /// only changes. Returns when all wake senders are gone.
 pub fn monitor(source: Arc<AppSource>, wake: Receiver<()>, mut report: impl FnMut(&StatusPayload)) {
     let mut last: Option<StatusPayload> = None;
     let mut woken = true;
+    let mut wait = RETRY_FIRST;
     loop {
         last = match source.libraries().and_then(|l| l.probe()) {
             Some(status) => {
@@ -1031,7 +1035,7 @@ pub fn monitor(source: Arc<AppSource>, wake: Receiver<()>, mut report: impl FnMu
                 .any(|l| !matches!(l.status, ConnStatus::Ok | ConnStatus::Auth))
         });
         let got = if retry {
-            wake.recv_timeout(RETRY)
+            wake.recv_timeout(wait)
         } else {
             wake.recv().map_err(|_| RecvTimeoutError::Disconnected)
         };
@@ -1039,6 +1043,11 @@ pub fn monitor(source: Arc<AppSource>, wake: Receiver<()>, mut report: impl FnMu
             Ok(()) => true,
             Err(RecvTimeoutError::Timeout) => false,
             Err(RecvTimeoutError::Disconnected) => return,
+        };
+        wait = if woken {
+            RETRY_FIRST
+        } else {
+            (wait * 2).min(RETRY)
         };
         // Several wakes in a row need only one probe.
         while wake.try_recv().is_ok() {}
@@ -1724,9 +1733,12 @@ mod tests {
         assert_eq!(first.of(2), Some(ConnStatus::Ok));
         assert_eq!(first.of(3), Some(ConnStatus::Missing));
         std::fs::create_dir(&disk).unwrap();
-        wake_tx.send(()).unwrap();
+        // Without a wake: the first retry comes soon.
         let again = seen_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(again.status, ConnStatus::Ok);
+        wake_tx.send(()).unwrap();
+        let woken = seen_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(woken.status, ConnStatus::Ok);
         drop(wake_tx);
         t.join().unwrap();
     }

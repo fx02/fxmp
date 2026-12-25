@@ -166,6 +166,9 @@ export function scanDoneText(d, t) {
 }
 
 const CONN_STATUSES = ["ok", "secondary", "unreachable", "auth", "notfound", "timeout", "noroute", "missing"];
+/** No answer yet, or one that is tried again on its own (not a wrong password or folder). */
+export const isConnecting = (payload) => !payload || ["unreachable", "timeout", "noroute"].includes(payload.status);
+
 /** Statuses that mean the music cannot be read: shown as a problem, with Retry. */
 export const CONN_PROBLEMS = ["unreachable", "auth", "notfound", "timeout", "noroute", "missing"];
 

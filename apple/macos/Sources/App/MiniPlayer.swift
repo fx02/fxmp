@@ -85,7 +85,7 @@ final class MiniPlayerView: NSView, NSMenuDelegate {
         micBar = MicBar(model: model)
         super.init(frame: .zero)
         build()
-        model.observe(self, [.nowPlaying, .settings]) { [weak self] in self?.showTrack() }
+        model.observe(self, [.nowPlaying, .settings, .status, .libraries]) { [weak self] in self?.showTrack() }
         model.observe(self, [.look]) { [weak self] in self?.showSkin() }
         showSkin()
         showTrack()
@@ -159,7 +159,8 @@ final class MiniPlayerView: NSView, NSMenuDelegate {
 
     private func showTrack() {
         let np = model.nowPlaying
-        let label = np.map { Texts.trackLabel(artist: $0.artist, title: $0.title, year: $0.year) } ?? "—"
+        let label = np.map { Texts.trackLabel(artist: $0.artist, title: $0.title, year: $0.year) }
+            ?? (model.connecting ? model.t("conn.connecting") : "—")
         trackLabel.stringValue = label.isEmpty ? "—" : label
         let hint = model.lookupOff ? "" : model.t("player.lookup_hint", ["service": model.lookupServiceName])
         trackLabel.toolTip = np.map { [label, $0.album, hint].filter { !$0.isEmpty }.joined(separator: " · ") }

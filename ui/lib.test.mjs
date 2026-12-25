@@ -19,6 +19,7 @@ import {
   passwordRequired,
   mergeChoices,
   connStatusText,
+  isConnecting,
   connProblem,
   serverAddress,
   genreSections,
@@ -581,6 +582,7 @@ test("an unreachable share is named in the status, with no guess why", () => {
   assert.equal(connStatusText(payload, en, known), "Cannot connect to smb://10.0.0.5/Music");
   assert.equal(connStatusText({ status: "unreachable", libraries: [] }, en), "Cannot connect to the music share");
   assert.equal(connStatusText({ status: "ok", libraries: [] }, en), "Connected");
+  assert.deepEqual([null, { status: "noroute" }, { status: "auth" }, { status: "ok" }].map(isConnecting), [true, true, false, false]);
 });
 
 test("a connection problem says what to fix and on which server", () => {

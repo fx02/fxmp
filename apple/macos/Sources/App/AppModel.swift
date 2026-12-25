@@ -220,6 +220,9 @@ final class AppModel {
         changed(.genres)
     }
 
+    /// Nothing plays because the music is still being reached.
+    var connecting: Bool { nowPlaying == nil && hasServer && Texts.isConnecting(status) }
+
     /// Whether any library has somewhere to read from (the first one may have
     /// no server yet).
     var hasServer: Bool {

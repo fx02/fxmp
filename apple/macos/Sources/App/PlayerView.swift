@@ -33,7 +33,7 @@ final class PlayerView: NSView, NSMenuDelegate {
         micBar = MicBar(model: model)
         super.init(frame: .zero)
         build()
-        model.observe(self, [.nowPlaying, .settings]) { [weak self] in self?.showTrack() }
+        model.observe(self, [.nowPlaying, .settings, .status, .libraries]) { [weak self] in self?.showTrack() }
         model.observe(self, [.status, .libraries]) { [weak self] in self?.showStatus() }
         model.observe(self, [.look]) { [weak self] in self?.showSkin() }
         showSkin()
@@ -107,7 +107,7 @@ final class PlayerView: NSView, NSMenuDelegate {
     private func showTrack() {
         func t(_ key: String, _ params: [String: Any] = [:]) -> String { model.t(key, params) }
         guard let np = model.nowPlaying else {
-            titleLabel.stringValue = t("tray.nothing_playing")
+            titleLabel.stringValue = t(model.connecting ? "conn.connecting" : "tray.nothing_playing")
             for label in [artistLabel, albumLabel, genreLabel] {
                 label.stringValue = ""
                 label.isHidden = true

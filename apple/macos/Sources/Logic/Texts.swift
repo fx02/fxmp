@@ -94,6 +94,11 @@ enum Texts {
         return texts.isEmpty ? connMessage(payload.status, l) : texts.joined(separator: "; ")
     }
 
+    /// No answer yet, or one that is tried again on its own (not a wrong password or folder).
+    static func isConnecting(_ payload: StatusPayload?) -> Bool {
+        payload.map { ["unreachable", "timeout", "noroute"].contains($0.status) } ?? true
+    }
+
     static func isProblem(_ payload: StatusPayload?) -> Bool {
         payload.map { connProblems.contains($0.status) } ?? false
     }

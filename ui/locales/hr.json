@@ -12,6 +12,7 @@
   "player.volume": "Glasnoća",
   "player.mini": "Mini player (samo ova traka) / cijeli prozor",
   "player.seek": "Pozicija: povuci za skok unutar pjesme",
+  "conn.connecting": "Spajam se…",
   "conn.checking": "Provjeravam vezu…",
   "conn.not_set_up": "Server nije postavljen",
   "conn.ok": "Spojeno",
