@@ -276,7 +276,9 @@ export function createVisual({ t, invoke, Channel, mobile, paused, song }) {
     stage.parentElement.classList.remove("idle");
     if (!full) return;
     controlsTimer = setTimeout(() => {
-      if ($("viz-bar").matches(":hover, :focus-within") && !mobile) showControls();
+      // Not :focus-within: a clicked button keeps the focus, and the bar would stay.
+      const bar = $("viz-bar");
+      if (!mobile && (bar.matches(":hover") || bar.querySelector(":focus-visible"))) showControls();
       else stage.parentElement.classList.add("idle");
     }, CONTROLS_MS);
   }
