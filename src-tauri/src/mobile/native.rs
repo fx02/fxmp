@@ -108,6 +108,19 @@ impl CredentialStore for KeystoreStore {
     }
 }
 
+#[derive(Serialize)]
+struct Immersive {
+    on: bool,
+}
+
+/// The page over the whole screen, with the screen kept on.
+pub fn immersive(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
+    app.state::<Native>()
+        .0
+        .run_mobile_plugin::<()>("immersive", Immersive { on })
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Deserialize)]
 struct Decrypted {
     text: String,

@@ -131,6 +131,14 @@ pub struct GenreCount {
     pub count: usize,
 }
 
+/// A merge the user made: the tracks of genre `from` count as `into`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GenreRule {
+    pub from_key: String,
+    pub from: String,
+    pub into: String,
+}
+
 /// Stable key for a genre selection: sorted keys joined by `|`, empty → `*`.
 pub fn selection_key(genre_keys: &[String]) -> String {
     if genre_keys.is_empty() {
@@ -1105,12 +1113,13 @@ impl Catalog {
     /// tracks in each.
     pub fn genres(&self) -> Result<Vec<GenreCount>> {
         let mut st = self.conn.prepare_cached(&format!(
-            "SELECT g.key, g.display, COUNT(t.id)
-             FROM genres g
-             JOIN track_genres tg ON tg.genre_id = g.id
-             JOIN tracks t ON t.id = tg.track_id AND t.banned = 0 AND t.fail_count < ?1
-                           AND {T_ENABLED}
-             GROUP BY g.id
+            // The few tracks that do not count are looked up once, not each track.
+            "SELECT g.key, g.display, c.tracks
+             FROM (SELECT genre_id, COUNT(*) AS tracks FROM track_genres
+                   WHERE track_id NOT IN (SELECT t.id FROM tracks t
+                         WHERE t.banned <> 0 OR t.fail_count >= ?1 OR NOT {T_ENABLED})
+                   GROUP BY genre_id) c
+             JOIN genres g ON g.id = c.genre_id
              ORDER BY g.display COLLATE NOCASE, g.key"
         ))?;
         let rows = st
@@ -1170,29 +1179,8 @@ impl Catalog {
     /// The genres and years of `ids` (each track counted once; tracks of a library
     /// that is off are not counted).
     pub fn facets(&self, ids: &[TrackId]) -> Result<Facets> {
-        let wanted: HashSet<TrackId> = ids.iter().copied().collect();
-        let mut genres: Vec<GenreCount> = Vec::new();
-        let mut st = self.conn.prepare_cached(&format!(
-            "SELECT g.key, g.display, tg.track_id FROM genres g
-                 JOIN track_genres tg ON tg.genre_id = g.id
-                 JOIN tracks t ON t.id = tg.track_id AND {T_ENABLED}
-                 ORDER BY g.display COLLATE NOCASE, g.key"
-        ))?;
-        let mut rows = st.query([])?;
-        while let Some(r) = rows.next()? {
-            if !wanted.contains(&r.get::<_, TrackId>(2)?) {
-                continue;
-            }
-            let key: String = r.get(0)?;
-            match genres.last_mut() {
-                Some(g) if g.key == key => g.count += 1,
-                _ => genres.push(GenreCount {
-                    key,
-                    display: r.get(1)?,
-                    count: 1,
-                }),
-            }
-        }
+        let mut wanted: HashSet<TrackId> = ids.iter().copied().collect();
+        let mut listed: HashSet<TrackId> = HashSet::with_capacity(wanted.len());
         let mut years: std::collections::BTreeMap<u16, usize> = Default::default();
         let mut unknown_year = 0;
         let mut st = self
@@ -1200,14 +1188,42 @@ impl Catalog {
             .prepare_cached(&format!("SELECT id, year FROM tracks WHERE {ENABLED}"))?;
         let mut rows = st.query([])?;
         while let Some(r) = rows.next()? {
-            if !wanted.contains(&r.get::<_, TrackId>(0)?) {
+            let Some(id) = wanted.take(&r.get(0)?) else {
                 continue;
-            }
+            };
+            listed.insert(id);
             match r.get::<_, Option<i64>>(1)? {
                 Some(y) => *years.entry(y as u16).or_default() += 1,
                 None => unknown_year += 1,
             }
         }
+        let mut counts: HashMap<i64, usize> = HashMap::new();
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT track_id, genre_id FROM track_genres")?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            if listed.contains(&r.get(0)?) {
+                *counts.entry(r.get(1)?).or_default() += 1;
+            }
+        }
+        let genres = self
+            .conn
+            .prepare_cached(
+                "SELECT id, key, display FROM genres ORDER BY display COLLATE NOCASE, key",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .filter_map(|row: rusqlite::Result<(i64, String, String)>| match row {
+                Ok((id, key, display)) => counts.get(&id).map(|&count| {
+                    Ok(GenreCount {
+                        key,
+                        display,
+                        count,
+                    })
+                }),
+                Err(e) => Some(Err(e)),
+            })
+            .collect::<rusqlite::Result<_>>()?;
         Ok(Facets {
             genres,
             years: years
@@ -1524,6 +1540,48 @@ impl Catalog {
         self.rebuild_genres()
     }
 
+    /// The merges, by the name of the genre that was merged.
+    pub fn genre_rules(&self) -> Result<Vec<GenreRule>> {
+        let rules: Vec<(String, String)> = self
+            .conn
+            .prepare("SELECT from_key, to_display FROM genre_rules")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        // A name that is no known genre is only in the tags.
+        let mut tag_names: HashMap<String, String> = HashMap::new();
+        if rules.iter().any(|(key, _)| known_genre(key).is_none()) {
+            let mut raw = self.conn.prepare(
+                "SELECT DISTINCT raw_genre FROM tracks WHERE raw_genre IS NOT NULL ORDER BY 1",
+            )?;
+            for tags in raw.query_map([], |r| r.get::<_, String>(0))? {
+                for name in split_genres(&tags?) {
+                    tag_names.entry(genre_key(&name)).or_insert(name);
+                }
+            }
+        }
+        let mut list: Vec<GenreRule> = rules
+            .into_iter()
+            .map(|(from_key, into)| GenreRule {
+                from: known_genre(&from_key)
+                    .map(|g| g.display)
+                    .or_else(|| tag_names.remove(&from_key))
+                    .unwrap_or_else(|| from_key.clone()),
+                from_key,
+                into,
+            })
+            .collect();
+        list.sort_by_key(|r| r.from.to_lowercase());
+        Ok(list)
+    }
+
+    /// Takes a merge back: its tracks get the genres of their own tags again
+    /// (kept in `raw_genre`, so nothing is read from the files).
+    pub fn remove_genre_rule(&self, from_key: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM genre_rules WHERE from_key=?1", [from_key])?;
+        self.rebuild_genres()
+    }
+
     pub fn last_first(&self, selection_key: &str) -> Result<Option<TrackId>> {
         Ok(self
             .conn
@@ -1822,6 +1880,42 @@ mod tests {
         }
         assert_eq!(count_of(&c, "house"), None);
         assert_eq!(count_of(&c, "electronic"), Some(3));
+    }
+
+    #[test]
+    fn removing_a_merge_gives_the_tracks_their_own_genres_back() {
+        let c = Catalog::open_in_memory().unwrap();
+        let deep = add(&c, "a.mp3", Some("Deep House"));
+        let both = add(&c, "b.mp3", Some("House; Trance"));
+        let klapa = add(&c, "c.mp3", Some("Klapa"));
+        let own = add(&c, "d.mp3", Some("Electronic"));
+        c.add_genre_rule("house", "Electronic").unwrap();
+        c.add_genre_rule("_tag:klapa", "Folk").unwrap();
+        // Listed by name, a tag as it is written in the files.
+        let merge = |key: &str, from: &str, into: &str| GenreRule {
+            from_key: key.into(),
+            from: from.into(),
+            into: into.into(),
+        };
+        assert_eq!(
+            c.genre_rules().unwrap(),
+            vec![
+                merge("house", "House", "Electronic"),
+                merge("klapa", "Klapa", "Folk"),
+            ]
+        );
+        c.remove_genre_rule("house").unwrap();
+        assert_eq!(c.track_genres(deep).unwrap(), vec!["House"]);
+        let mut found = c.track_genres(both).unwrap();
+        found.sort();
+        assert_eq!(found, vec!["House", "Trance"]);
+        assert_eq!(c.track_genres(own).unwrap(), vec!["Electronic"]);
+        assert_eq!(count_of(&c, "electronic"), Some(1));
+        // The other merge stays.
+        assert_eq!(c.track_genres(klapa).unwrap(), vec!["Folk"]);
+        c.remove_genre_rule("klapa").unwrap();
+        assert_eq!(c.track_genres(klapa).unwrap(), vec!["Klapa"]);
+        assert!(c.genre_rules().unwrap().is_empty());
     }
 
     #[test]

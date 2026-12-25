@@ -48,6 +48,7 @@
   <button class="tab" data-tab="genres" role="tab" data-i18n="tabs.genres"></button>
   <button class="tab" data-tab="playlist" role="tab" data-i18n="tabs.playlist"></button>
   <button class="tab" data-tab="artists" role="tab" data-i18n="tabs.artists"></button>
+  <button class="tab" data-tab="visual" role="tab" data-i18n="tabs.visual"></button>
   <button class="tab" data-tab="unreadable" role="tab" id="tab-btn-unreadable"></button>
   <button class="tab" data-tab="settings" role="tab" data-i18n="tabs.settings"></button>
   <button class="tab" data-tab="about" role="tab" data-i18n="settings.about"></button>
@@ -103,6 +104,23 @@
     </div>
     <ul id="artist-list" class="list"></ul>
     <p id="artist-note" class="note" hidden></p>
+  </section>
+
+  <section id="tab-visual" class="panel viz" hidden>
+    <div id="viz-stage" class="viz-stage">
+      <canvas id="viz-canvas"></canvas>
+      <p id="viz-message" class="viz-message" hidden></p>
+      <p id="viz-song" class="viz-song"></p>
+    </div>
+    <div id="viz-bar" class="viz-bar">
+      <button id="viz-prev" class="icon" data-i18n-title="viz.previous_effect" data-i18n-aria-label="viz.previous_effect"></button>
+      <select id="viz-effect" data-i18n-aria-label="tabs.visual"></select>
+      <button id="viz-next" class="icon" data-i18n-title="viz.next_effect" data-i18n-aria-label="viz.next_effect"></button>
+      <label class="check"><input id="viz-auto" type="checkbox"> <span data-i18n="viz.auto"></span></label>
+      <select id="viz-seconds" data-i18n-aria-label="viz.auto"></select>
+      <select id="viz-fps" data-i18n-title="viz.rate_tip" data-i18n-aria-label="viz.rate_tip"></select>
+      <button id="viz-full" class="icon"></button>
+    </div>
   </section>
 
   <section id="tab-unreadable" class="panel" hidden>
@@ -282,6 +300,11 @@
     <h3 data-i18n="settings.banned"></h3>
     <ul id="banned-list" class="list compact"></ul>
     <p id="banned-empty" class="note" hidden data-i18n="settings.no_banned"></p>
+
+    <h3 data-i18n="settings.merges"></h3>
+    <p class="note" data-i18n="settings.merges_note"></p>
+    <ul id="merge-list" class="list compact"></ul>
+    <p id="merge-empty" class="note" hidden data-i18n="settings.no_merges"></p>
 
     <h3 class="danger-title" data-i18n="settings.danger"></h3>
     <div class="danger-zone">

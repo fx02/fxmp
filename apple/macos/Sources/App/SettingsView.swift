@@ -3,7 +3,7 @@
 // crossfade, normalization, all speakers, the headset's sample rate after
 // calls, resume, what happens while the microphone is in use), general switches
 // (notifications, start at login, keep in the menu bar, slider style, player
-// look, default lookup service), the banned tracks, the language and the danger zone (reset
+// look, default lookup service), the banned tracks, the genre merges, the language and the danger zone (reset
 // the settings, clear the library).
 
 import AppKit
@@ -20,6 +20,8 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var editButton: NSButton!
     private var removeButton: NSButton!
     private var testButton: NSButton!
+    private var scanButton: NSButton!
+    private let scanLabel = UI.wrapping(fillsWidth: true)
     private let testLabel = UI.wrapping(fillsWidth: true)
     private let languagePopup = NSPopUpButton()
     private var editor: LibraryEditor?
@@ -47,6 +49,10 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var restoreButton: NSButton!
     private let bannedEmpty = UI.wrapping(fillsWidth: true)
     private var banned: [BannedTrack] = []
+    private var mergeTable: NSTableView!
+    private var unmergeButton: NSButton!
+    private let mergesEmpty = UI.wrapping(fillsWidth: true)
+    private var merges: [GenreMerge] = []
 
     init(model: AppModel, window: NSWindow?) {
         self.model = model
@@ -58,10 +64,14 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             self?.updateButtons()
         }
         model.observe(self, [.settings]) { [weak self] in self?.showSettings() }
+        model.observe(self, [.scan]) { [weak self] in self?.showScan() }
         model.observe(self, [.banned]) { [weak self] in self?.loadBanned() }
+        model.observe(self, [.genres, .cleared]) { [weak self] in self?.loadMerges() }
         showSettings()
+        showScan()
         loadDevices()
         loadBanned()
+        loadMerges()
     }
 
     required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -96,9 +106,9 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         editButton = UI.button(t("libraries.edit"), self, #selector(editSelected))
         removeButton = UI.button(t("libraries.remove"), self, #selector(removeSelected))
         testButton = UI.button(t("settings.test"), self, #selector(testSelected))
-        let refresh = UI.button(t("settings.refresh"), self, #selector(refresh))
+        scanButton = UI.button(t("settings.refresh"), self, #selector(scanPressed))
         let addRow = UI.row([addSmb, addLocal])
-        let buttons = UI.row([editButton, removeButton, testButton, refresh])
+        let buttons = UI.row([editButton, removeButton, testButton, scanButton])
 
         // Playback
         devicePopup.target = self
@@ -142,7 +152,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         // General
         notifyBox = UI.checkbox(t("settings.notify"), self, #selector(notifyChanged))
         autostartBox = UI.checkbox(t("settings.autostart"), self, #selector(autostartChanged))
-        closeToTrayBox = UI.checkbox(t("settings.close_to_tray"), self, #selector(closeToTrayChanged))
+        closeToTrayBox = UI.checkbox(t("settings.close_to_menu_bar"), self, #selector(closeToTrayChanged))
         for style in SliderStyle.allCases {
             sliderStylePopup.addItem(withTitle: t(style.labelKey))
             sliderStylePopup.lastItem?.representedObject = style.rawValue
@@ -173,6 +183,17 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         restoreButton = UI.button(t("settings.restore"), self, #selector(restoreSelected))
         bannedEmpty.stringValue = t("settings.no_banned")
 
+        // Genre merges
+        let mergesNote = UI.wrapping(t("settings.merges_note"), fillsWidth: true)
+        let (mergeScroll, mergeTable) = UI.table(columns: [("merge", 400)], flexible: "merge")
+        self.mergeTable = mergeTable
+        mergeTable.allowsMultipleSelection = true
+        mergeTable.dataSource = self
+        mergeTable.delegate = self
+        mergeScroll.heightAnchor.constraint(equalToConstant: 110).isActive = true
+        unmergeButton = UI.button(t("libraries.remove"), self, #selector(unmergeSelected))
+        mergesEmpty.stringValue = t("settings.no_merges")
+
         // Language
         for code in L10n.languages {
             languagePopup.addItem(withTitle: code)
@@ -190,16 +211,17 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let dangerRow = UI.row([reset, clear])
 
         let views: [NSView] = [
-            heading("libraries.title"), note, scroll, addRow, buttons, testLabel,
+            heading("libraries.title"), note, scroll, addRow, buttons, scanLabel, testLabel,
             sectionGap(), heading("settings.playback"), deviceRow, crossfadeRow, normalizeBox, speakersBox, restoreRateBox,
             resumeBox, micRow, micLevelRow,
             sectionGap(), heading("settings.general"), notifyBox, autostartBox, closeToTrayBox, sliderRow, skinRow, lookupRow,
             sectionGap(), heading("settings.banned"), bannedScroll, bannedEmpty, restoreButton,
+            sectionGap(), heading("settings.merges"), mergesNote, mergeScroll, mergesEmpty, unmergeButton,
             sectionGap(), heading("settings.language"), languagePopup,
             sectionGap(), dangerTitle, dangerRow,
         ]
         let column = UI.column(views)
-        for view in [note, scroll, testLabel, bannedScroll, bannedEmpty] as [NSView] {
+        for view in [note, scroll, scanLabel, testLabel, bannedScroll, bannedEmpty, mergesNote, mergeScroll, mergesEmpty] as [NSView] {
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
         for box in [crossfadeBox, normalizeBox, speakersBox, restoreRateBox, resumeBox, notifyBox, autostartBox, closeToTrayBox] {
@@ -272,6 +294,7 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         removeButton.isEnabled = library != nil && library!.id != mainLibraryId
         testButton.isEnabled = library != nil
         restoreButton.isEnabled = !bannedTable.selectedRowIndexes.isEmpty
+        unmergeButton.isEnabled = !mergeTable.selectedRowIndexes.isEmpty
     }
 
     private func name(_ library: LibraryInfo) -> String {
@@ -297,12 +320,15 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let mode = s.micDuck ?? "lower"
         micPopup.select(micPopup.itemArray.first { $0.representedObject as? String == mode })
         micLevelSlider.integerValue = s.micLevel ?? 20
+        // Only lowering (at once, or as an answer) uses the level.
+        micLevelSlider.isEnabled = mode == "lower" || mode == "ask"
         showMicLevel()
         fillLookupServices()
     }
 
     private func showMicLevel() {
         micLevelLabel.stringValue = t("settings.mic_level", ["n": micLevelSlider.integerValue])
+        micLevelLabel.textColor = micLevelSlider.isEnabled ? .labelColor : .disabledControlTextColor
     }
 
     /// The sites, then "None (a click opens nothing)".
@@ -464,6 +490,31 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         })
     }
 
+    // MARK: genre merges
+
+    private func loadMerges() {
+        model.run({ try $0.merges() }, done: { json in
+            let merges = (try? JSON.decode([GenreMerge].self, json)) ?? []
+            self.mergesEmpty.isHidden = !merges.isEmpty
+            // A scan reports new genres every few seconds: the selection stays.
+            guard merges != self.merges else { return }
+            self.merges = merges
+            self.mergeTable.reloadData()
+            self.updateButtons()
+        })
+    }
+
+    /// The tracks get their own genre back; the core then reports new genres.
+    @objc private func unmergeSelected() {
+        let chosen = mergeTable.selectedRowIndexes.compactMap { $0 < merges.count ? merges[$0] : nil }
+        guard !chosen.isEmpty else { return }
+        model.run({ core in
+            for merge in chosen { try core.unmergeGenre(fromKey: merge.fromKey) }
+        }, done: {
+            self.model.toast(chosen.map { self.t("settings.merge_removed", ["from": $0.from]) }.joined(separator: "\n"))
+        })
+    }
+
     // MARK: libraries
 
     @objc private func addSmb() { openEditor(nil, local: false) }
@@ -526,7 +577,16 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         })
     }
 
-    @objc private func refresh() { model.startScan() }
+    /// Refresh library, or Cancel while it runs, with the scan's progress (as in Genres).
+    @objc private func scanPressed() {
+        if model.scanning { model.cancelScan() } else { model.startScan() }
+    }
+
+    private func showScan() {
+        scanButton.title = model.scanning ? t("common.cancel") : t("settings.refresh")
+        scanLabel.stringValue = model.scanText
+        scanLabel.isHidden = model.scanText.isEmpty
+    }
 
     @objc private func toggleEnabled(_ sender: NSButton) {
         let row = table.row(for: sender)
@@ -558,7 +618,8 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     // MARK: tables
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        tableView === bannedTable ? banned.count : model.libraries.count
+        if tableView === mergeTable { return merges.count }
+        return tableView === bannedTable ? banned.count : model.libraries.count
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -567,6 +628,9 @@ final class SettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             let view = UI.cell(tableView, "banned", Texts.bannedLabel(track))
             view.toolTip = track.relPath
             return view
+        }
+        if tableView === mergeTable {
+            return UI.cell(tableView, "merge", "\(merges[row].from) → \(merges[row].into)")
         }
         let library = model.libraries[row]
         switch tableColumn?.identifier.rawValue {

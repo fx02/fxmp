@@ -90,6 +90,12 @@ impl Sink for FakeSink {
         self.written += n;
         SinkWrite::Ok(n)
     }
+    fn frames_behind(&self) -> usize {
+        self.paced.map_or(0, |(start, speed)| {
+            let heard = (start.elapsed().as_secs_f64() * speed * RATE as f64) as usize;
+            (self.written / 2).saturating_sub(heard)
+        })
+    }
 }
 
 struct FakeFactory {
@@ -1515,7 +1521,9 @@ fn time_left_counts_from_the_seek() {
     assert_eq!(super::frames_left(1_000, 5_000, 10, 48_000), 0);
 }
 
-/// Answers every `offline/` path as a lost connection; everything else from fixtures.
+/// Answers every `offline/` path as a lost connection, every `dead-worker/` path
+/// with the SMB library's error after the computer slept; everything else from
+/// fixtures.
 struct OfflineSource(LocalSource);
 
 impl MusicSource for OfflineSource {
@@ -1529,6 +1537,10 @@ impl MusicSource for OfflineSource {
         if rel_path.starts_with("offline/") {
             return Err(SourceError::Unreachable);
         }
+        if rel_path.starts_with("dead-worker/") {
+            let e = smb::Error::MessageProcessingError("Failed to send message to worker!".into());
+            return Err(crate::source::smb::map_err(&e));
+        }
         self.0.open(rel_path)
     }
     fn describe(&self) -> String {
@@ -1538,6 +1550,15 @@ impl MusicSource for OfflineSource {
 
 #[test]
 fn network_failures_wait_before_the_next_track() {
+    failures_wait_before_the_next_track("offline");
+}
+
+#[test]
+fn a_dead_smb_worker_waits_before_the_next_track() {
+    failures_wait_before_the_next_track("dead-worker");
+}
+
+fn failures_wait_before_the_next_track(folder: &str) {
     let source: Arc<dyn MusicSource> = Arc::new(OfflineSource(LocalSource::new(tests_dir())));
     let mut h = Harness::new(Opts {
         source: Some(source),
@@ -1546,7 +1567,7 @@ fn network_failures_wait_before_the_next_track() {
     let offline = |id| PlayItem {
         id,
         library: crate::DEFAULT_LIBRARY,
-        rel_path: format!("offline/{id}.mp3"),
+        rel_path: format!("{folder}/{id}.mp3"),
         gain_db: 0.0,
         start_ms: 0,
     };
@@ -1710,4 +1731,55 @@ fn a_short_next_track_caps_the_crossfade_into_it() {
         (secs - 3.0).abs() <= 0.2,
         "the first two tracks overlap for {secs} s"
     );
+}
+
+fn loudest(out: &[[f32; 2]]) -> f32 {
+    out.iter().map(|s| s[0].abs()).fold(0.0, f32::max)
+}
+
+#[test]
+fn the_tap_is_off_until_somebody_listens() {
+    let mut h = Harness::new(Opts::default());
+    let tap = h.player.tap();
+    h.play(vec![tone(1, 500)]);
+    h.wait("idle", 60, |e| *e == Event::Idle);
+    assert!(!tap.on());
+    let mut out = vec![[1.0; 2]; 2048];
+    crate::audio::tap::Listener::new(tap).read(&mut out);
+    assert_eq!(loudest(&out), 0.0, "nothing was kept while nobody listened");
+}
+
+#[test]
+fn the_tap_hears_what_plays_at_any_volume_and_goes_quiet_in_a_pause() {
+    let mut h = Harness::new(Opts {
+        paced: true,
+        ..Opts::default()
+    });
+    let tap = crate::audio::tap::Listener::new(h.player.tap());
+    h.player.send(Command::SetVolume(0.0));
+    h.play(vec![tone(1, 500)]);
+    h.wait("start", 10, |e| matches!(e, Event::TrackStarted { .. }));
+    std::thread::sleep(Duration::from_millis(400));
+    let mut out = vec![[0.0; 2]; 4800];
+    tap.read(&mut out);
+    assert_eq!(tap.rate(), RATE);
+    let mono: Vec<f32> = out.iter().map(|s| s[0]).collect();
+    let tone = amplitude(&mono, 500);
+    assert!((tone / AMP - 1.0).abs() < 0.05, "the tone reads {tone}");
+    assert_eq!(rms(&h.output()[RATE as usize / 5..]), 0.0, "and is silent");
+    // Neither the end of the queue nor its start: what is heard now, continuous.
+    assert!(
+        out.windows(2).all(|w| (w[1][0] - w[0][0]).abs() < AMP * 0.1),
+        "the window has a hole"
+    );
+
+    h.player.send(Command::Pause);
+    std::thread::sleep(Duration::from_millis(600));
+    tap.read(&mut out);
+    assert_eq!(loudest(&out), 0.0, "a pause is silence");
+
+    h.player.send(Command::Resume);
+    std::thread::sleep(Duration::from_millis(400));
+    tap.read(&mut out);
+    assert!(loudest(&out) > AMP * 0.9, "and it comes back");
 }

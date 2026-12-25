@@ -5,11 +5,12 @@
 
 use std::sync::Arc;
 
+use fxmp_core::audio::visual::Visual;
 use fxmp_core::{LibraryId, TrackId};
 
 use crate::api::{
     self, AddAt, Album, AlbumTrack, BannedTrack, CmdResult, ExportHint, Exported, Genre,
-    LibraryInfo, LookupServiceInfo, UnreadableRow,
+    GenreMerge, LibraryInfo, LookupServiceInfo, UnreadableRow,
 };
 use crate::connection::{ConnStatus, StatusPayload};
 use crate::lookup::Service;
@@ -97,6 +98,17 @@ impl App {
         api::retry_connection(&self.state)
     }
 
+    /// The computer woke from sleep: the connections are checked again (while
+    /// they work nothing else checks them until a track fails).
+    pub fn system_woke(&self) {
+        self.state.wake_monitor();
+    }
+
+    /// Listens to the player for a visualization, until it is dropped.
+    pub fn visual(&self) -> Visual {
+        Visual::new(self.state.player.tap())
+    }
+
     pub fn connection_status(&self) -> CmdResult<Option<StatusPayload>> {
         api::get_connection_status(&self.state)
     }
@@ -145,6 +157,14 @@ impl App {
         filter: Option<QueueFilter>,
     ) -> CmdResult<PlaylistPage> {
         api::get_playlist(&self.state, offset, limit, filter)
+    }
+
+    pub fn playlist_asks_replace(&self) -> bool {
+        api::playlist_asks_replace(&self.state)
+    }
+
+    pub fn play_track(&self, id: TrackId) -> CmdResult<()> {
+        api::play_track(&self.state, id)
     }
 
     pub fn playlist_randomize(&self) -> CmdResult<()> {
@@ -315,6 +335,14 @@ impl App {
     /// Merges genre `from_key` into the known genre `into_display`.
     pub fn merge_genre(&self, from_key: String, into_display: String) -> CmdResult<()> {
         api::merge_genre(&self.state, from_key, into_display)
+    }
+
+    pub fn merges(&self) -> CmdResult<Vec<GenreMerge>> {
+        api::list_merges(&self.state)
+    }
+
+    pub fn unmerge_genre(&self, from_key: String) -> CmdResult<()> {
+        api::unmerge_genre(&self.state, from_key)
     }
 
     /// The files that could not be played or read.

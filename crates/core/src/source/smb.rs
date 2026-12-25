@@ -496,7 +496,7 @@ fn status_of(e: &smb::Error) -> Option<u32> {
 
 /// Maps a library error. `Unreachable` also stands for "connection lost", which
 /// callers answer with one reconnect.
-fn map_err(e: &smb::Error) -> SourceError {
+pub(crate) fn map_err(e: &smb::Error) -> SourceError {
     use smb::transport::TransportError;
     if let Some(status) = status_of(e) {
         return match status {
@@ -526,6 +526,7 @@ fn map_err(e: &smb::Error) -> SourceError {
         smb::Error::NotFound(_) => SourceError::NotFound,
         smb::Error::OperationTimeout(..) => SourceError::Timeout,
         smb::Error::ConnectionStopped => SourceError::Unreachable,
+        smb::Error::MessageProcessingError(m) if is_dead_worker(m) => SourceError::Unreachable,
         smb::Error::IoError(io) => map_io(io),
         smb::Error::TransportError(t) => match t {
             TransportError::Timeout(_) => SourceError::Timeout,
@@ -537,6 +538,16 @@ fn map_err(e: &smb::Error) -> SourceError {
         },
         other => SourceError::Io(other.to_string()),
     }
+}
+
+/// Whether a `MessageProcessingError` text says the connection's worker is gone, as
+/// after the computer slept: its queue no longer takes messages, or it went away
+/// with an answer still awaited. The library's other uses of that error are
+/// unexpected messages, not a dead connection. (Texts of the vendored `smb` 0.12.1,
+/// `connection/worker/parallel`.)
+fn is_dead_worker(text: &str) -> bool {
+    text.contains("Failed to send message to worker!")
+        || text.contains("Failed to receive message.")
 }
 
 fn map_io(e: &io::Error) -> SourceError {
@@ -557,6 +568,7 @@ fn map_io(e: &io::Error) -> SourceError {
             } else if msg.contains("connection is stopped")
                 || msg.contains("Not connected")
                 || msg.contains("Transport error")
+                || is_dead_worker(&msg)
             {
                 SourceError::Unreachable
             } else {
@@ -1078,6 +1090,53 @@ mod tests {
         assert!(needs_reconnect(&SourceError::Timeout));
         assert!(!needs_reconnect(&SourceError::NotFound));
         assert!(!needs_reconnect(&SourceError::Auth));
+    }
+
+    /// The errors the library returns once a connection's worker is gone (the Mac
+    /// woke from sleep), as a value and flattened to text as a READ does.
+    #[test]
+    fn a_dead_worker_is_a_lost_connection() {
+        use crate::failure::Failure;
+        for text in [
+            "Failed to send message to worker!",
+            "Failed to receive message.",
+        ] {
+            let error = smb::Error::MessageProcessingError(text.into());
+            let flattened = smb::Error::IoError(io::Error::other(error.to_string()));
+            for e in [error, flattened] {
+                let mapped = map_err(&e);
+                assert_eq!(mapped, SourceError::Unreachable, "{e:?}");
+                assert!(needs_reconnect(&mapped), "{e:?}");
+                // As the player sees it: on opening, and from a read.
+                for failed in [
+                    crate::Error::Source(mapped.clone()),
+                    crate::Error::Io(to_io(mapped)),
+                ] {
+                    let code = Failure::from_error(&failed).code;
+                    assert!(code.is_transient(), "{e:?}: {code:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn protocol_and_file_errors_are_not_a_lost_connection() {
+        let odd = |text: &str| smb::Error::MessageProcessingError(text.into());
+        for e in [
+            odd("Received notification message, but not an OPLOCK_BREAK or SERVER_TO_CLIENT_NOTIFICATION."),
+            odd("Failed to send notification message to notify channel."),
+            odd("Failed to send message to awaiting task."),
+            odd("Empty message cannot be sent to the server."),
+            smb::Error::InvalidMessage("bad".into()),
+            smb::Error::SignatureVerificationFailed,
+        ] {
+            let flattened = smb::Error::IoError(io::Error::other(e.to_string()));
+            for e in [e, flattened] {
+                let mapped = map_err(&e);
+                assert!(matches!(mapped, SourceError::Io(_)), "{e:?}: {mapped:?}");
+                assert!(!needs_reconnect(&mapped), "{e:?}");
+            }
+        }
     }
 
     #[test]

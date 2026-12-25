@@ -147,6 +147,12 @@ do {
     check(libraries.count == 1 && libraries[0].id == 1, "libraries: \(libraries.count), id \(libraries.first?.id ?? 0)")
     check(libraries[0].source.primary?.host == "", "first library: no server set up")
 
+    try core.systemWoke()
+    let picture = try core.visualFrame()
+    check(picture.count == (5 + 64 + 2 * 512) * 4 && picture.allSatisfy { $0 == 0 },
+          "visualization: silence while nothing plays")
+    try core.visualStop()
+
     let genres = decode([Genre].self, try core.genres())
     check(genres.isEmpty, "genres: \(genres.count)")
 
@@ -219,6 +225,10 @@ do {
     }
     try core.mergeGenre(fromKey: "_tag:x", intoDisplay: "Rock")
     check(true, "merge into a known genre")
+    let merges = try core.merges()
+    check(merges.contains("\"from_key\":\"x\"") && merges.contains("\"into\":\"Rock\""), "the merge is listed: \(merges)")
+    try core.unmergeGenre(fromKey: "x")
+    check(try core.merges() == "[]", "the merge is taken back")
     check(try core.currentSongText() == nil, "no current song to copy")
     // Microphone and lookups.
     try core.setMic(mode: "pause", level: 95, apps: " zoom ")

@@ -47,6 +47,11 @@ import {
   libraryName,
   libraryFromForm,
   statusTooltip,
+  VIZ_SECONDS,
+  vizOrder,
+  vizPace,
+  vizSettings,
+  vizSize,
 } from "./lib.mjs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -203,8 +208,8 @@ test("locales: plural forms match the language's categories, placeholders match 
 });
 
 test("every translation key used by the UI and the Rust code exists", () => {
-  const KEY = /["'`]((?:language|player|conn|tabs|genres|merge|common|artists|albums|settings|scan|tray|err|unreadable|playlist|menu|about|libraries)\.[a-z_]+)["'`]/g;
-  const sources = [read("./app.js"), read("./lib.mjs"), read("./index.html")];
+  const KEY = /["'`]((?:language|player|conn|tabs|genres|merge|common|artists|albums|settings|scan|tray|err|unreadable|playlist|menu|about|libraries|viz)\.[a-z_]+)["'`]/g;
+  const sources = [read("./app.js"), read("./lib.mjs"), read("./visual.mjs"), read("./index.html")];
   const rustDir = new URL("../src-tauri/src/", import.meta.url);
   for (const f of readdirSync(rustDir).filter((f) => f.endsWith(".rs"))) sources.push(read(`../src-tauri/src/${f}`));
   const fileName = /\.(json|db|js|mjs|html|css|rs|png)$/;
@@ -592,4 +597,48 @@ test("a connection problem says what to fix and on which server", () => {
   assert.equal(connProblem({ id: 3, status: "timeout" }, en), "The server does not answer");
   const payload = { status: "auth", libraries: [lib("auth"), { id: 4, name: "", status: "ok" }] };
   assert.equal(connStatusText(payload, en), "10.0.0.5 refused the password for ana");
+});
+
+test("vizSettings: the choice, with anything unknown put right", () => {
+  assert.deepEqual(vizSettings(null, false), { effect: "", auto: true, seconds: 30, fps: 60 });
+  assert.equal(vizSettings({}, true).fps, 30, "a phone starts at 30");
+  const chosen = { effect: "Geiss", auto: false, seconds: 60, fps: 60 };
+  assert.deepEqual(vizSettings(chosen, true), chosen);
+  assert.deepEqual(vizSettings({ effect: 3, auto: "x", seconds: 7, fps: 500 }, false), vizSettings(null, false));
+  assert.ok(VIZ_SECONDS.includes(vizSettings(null, false).seconds));
+});
+
+test("vizSize: bounded, in the view's shape, smaller step by step", () => {
+  assert.deepEqual(vizSize(800, 450, 1, 0, false), [800, 450]);
+  const [w, h] = vizSize(2560, 1440, 2, 0, false);
+  assert.ok(w * h <= 1_410_000 && Math.abs(w / h - 16 / 9) < 0.01, `${w}x${h}`);
+  const [pw, ph] = vizSize(400, 800, 3, 0, true);
+  assert.ok(pw * ph <= 405_000, `${pw}x${ph}`);
+  assert.ok(vizSize(800, 450, 1, 3, false)[0] < vizSize(800, 450, 1, 1, false)[0]);
+  assert.deepEqual(vizSize(800, 450, 1, 9, false), vizSize(800, 450, 1, 3, false));
+});
+
+test("vizPace: draws smaller only while the pictures keep coming late", () => {
+  const good = vizPace();
+  for (let i = 0; i < 600; i += 1) assert.equal(good.took(i % 5 ? 16.7 : 33, 60), false);
+  assert.equal(good.took(4000, 60), false, "a gap is not slowness");
+  const slow = vizPace();
+  let steps = 0;
+  for (let i = 0; i < 1000; i += 1) if (slow.took(40, 60)) steps += 1;
+  assert.equal(steps, 3);
+  assert.equal(slow.step, 3);
+});
+
+test("vizOrder: every effect once, the chosen one first", () => {
+  const names = ["a", "b", "c", "d", "e"];
+  const order = vizOrder(names, "d");
+  assert.equal(order[0], "d");
+  assert.deepEqual([...order].sort(), names);
+  assert.deepEqual([...vizOrder(names, "gone")].sort(), names);
+});
+
+test("the CSP allows eval for the visualization's presets and nothing from outside", () => {
+  const { csp } = JSON.parse(read("../src-tauri/tauri.conf.json")).app.security;
+  assert.match(csp, /script-src 'self' 'unsafe-eval';/);
+  assert.ok(!/https:|data:|unsafe-inline|\*/.test(csp), csp);
 });

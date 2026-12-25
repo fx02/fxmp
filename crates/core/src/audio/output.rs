@@ -1,6 +1,6 @@
 //! Audio output: the `Sink` abstraction the player writes to, and its cpal implementation.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -71,6 +71,10 @@ pub trait Sink: Send {
     fn sample_rate(&self) -> u32;
     /// Queues as much of `stereo` as fits without blocking.
     fn write(&mut self, stereo: &[f32]) -> SinkWrite;
+    /// Stereo frames written but not heard yet, about: queued here and in the device.
+    fn frames_behind(&self) -> usize {
+        0
+    }
 }
 
 /// Opens sinks by device name (`None` = system default). Returns the sink and the
@@ -107,6 +111,8 @@ pub struct CpalSink {
     lost: Arc<AtomicBool>,
     invalidated: Arc<AtomicBool>,
     underruns: Arc<AtomicU64>,
+    /// From a device callback until its sound is heard, in µs.
+    latency_us: Arc<AtomicU32>,
     rate: u32,
 }
 
@@ -137,7 +143,9 @@ impl CpalSink {
         let lost = Arc::new(AtomicBool::new(false));
         let invalidated = Arc::new(AtomicBool::new(false));
         let underruns = Arc::new(AtomicU64::new(0));
+        let latency_us = Arc::new(AtomicU32::new(0));
         let parts = Parts {
+            latency_us: latency_us.clone(),
             consumer,
             lost: lost.clone(),
             invalidated: invalidated.clone(),
@@ -162,6 +170,7 @@ impl CpalSink {
                 lost,
                 invalidated,
                 underruns,
+                latency_us,
                 rate,
             },
             name,
@@ -179,6 +188,7 @@ struct Parts {
     lost: Arc<AtomicBool>,
     invalidated: Arc<AtomicBool>,
     underruns: Arc<AtomicU64>,
+    latency_us: Arc<AtomicU32>,
 }
 
 fn build<T>(dev: &cpal::Device, config: StreamConfig, parts: Parts) -> Result<cpal::Stream>
@@ -190,11 +200,15 @@ where
         lost,
         invalidated,
         underruns,
+        latency_us,
     } = parts;
     let channels = config.channels as usize;
     let silence = T::EQUILIBRIUM;
-    let data_cb = move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+    let data_cb = move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
         // Real-time context: no allocation, no locks.
+        let at = info.timestamp();
+        let latency = at.playback.saturating_duration_since(at.callback);
+        latency_us.store(latency.as_micros() as u32, Ordering::Relaxed);
         let frames = data.len() / channels;
         let n = frames.min(consumer.slots() / 2);
         let mut written = 0;
@@ -253,6 +267,13 @@ impl Sink for CpalSink {
         let n = stereo.len().min(self.producer.slots()) & !1;
         let (pushed, _) = self.producer.push_partial_slice(&stereo[..n]);
         SinkWrite::Ok(pushed.len())
+    }
+
+    fn frames_behind(&self) -> usize {
+        let queued = self.producer.buffer().capacity() - self.producer.slots();
+        // A device that reports nonsense must not move the picture by seconds.
+        let latency = self.latency_us.load(Ordering::Relaxed).min(1_000_000) as u64;
+        queued / 2 + (latency * self.rate as u64 / 1_000_000) as usize
     }
 }
 

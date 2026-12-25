@@ -1,12 +1,12 @@
-// The window: the player on top, Genres / Playlist / Artists / Unreadable /
-// Settings in tabs below. A language change builds the content again in the
+// The window: the player on top, Genres / Playlist / Artists / Visualization /
+// Unreadable / Settings in tabs below. A language change builds the content again in the
 // new language.
 
 import AppKit
 
 /// The window's tabs, in order.
 enum Tab: Int {
-    case genres, playlist, artists, unreadable, settings
+    case genres, playlist, artists, visual, unreadable, settings
 }
 
 final class MainWindowController: NSWindowController, NSWindowDelegate {
@@ -49,6 +49,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             ("tabs.genres", GenresView(model: model)),
             ("tabs.playlist", PlaylistView(model: model)),
             ("tabs.artists", ArtistsView(model: model)),
+            ("tabs.visual", VisualView(model: model)),
             ("tabs.unreadable", UnreadableView(model: model)),
             ("tabs.settings", SettingsView(model: model, window: window)),
         ]
@@ -140,6 +141,37 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if scrolledToEnd { (tabView?.selectedTabViewItem?.view as? SettingsView)?.scrollToEnd() }
     }
 
+    /// Cmd-F: the search field of the tab shown (a beep where there is none).
+    func focusSearch() {
+        func search(in view: NSView) -> NSSearchField? {
+            (view as? NSSearchField) ?? view.subviews.lazy.compactMap(search(in:)).first
+        }
+        guard !isMini, let view = tabView?.selectedTabViewItem?.view, let field = search(in: view) else {
+            NSSound.beep()
+            return
+        }
+        show()
+        window?.makeFirstResponder(field)
+    }
+
+    #if DEBUG
+    /// For key tests: the tab's list gets the keys, with `row` selected.
+    func focusList(row: Int) {
+        func list(in view: NSView) -> NSTableView? {
+            (view as? NSTableView) ?? view.subviews.lazy.compactMap(list(in:)).first
+        }
+        guard let view = tabView?.selectedTabViewItem?.view, let table = list(in: view) else { return }
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        window?.makeFirstResponder(table)
+    }
+    #endif
+
+    /// Cmd-L: the playlist at the current track.
+    func showCurrentTrack() {
+        selectTab(.playlist)
+        (tabView?.selectedTabViewItem?.view as? PlaylistView)?.showCurrent()
+    }
+
     /// For screenshots: Settings scrolled to the microphone setting.
     func showSettingsMicrophone() {
         selectTab(.settings)
@@ -160,6 +192,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func showArtistsOpened() {
         selectTab(.artists)
         (tabView?.selectedTabViewItem?.view as? ArtistsView)?.opensFirst = true
+    }
+
+    /// For screenshots: the visualization, with `fullScreen` in its own window.
+    func showVisual(fullScreen: Bool) {
+        selectTab(.visual)
+        if fullScreen { (tabView?.selectedTabViewItem?.view as? VisualView)?.toggleFullScreen() }
     }
 
     /// For screenshots: the playlist with its genre filter open, two genres ticked.

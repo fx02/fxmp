@@ -43,7 +43,7 @@ import {
   sliderFollows,
 } from "./lib.mjs";
 
-const { invoke } = window.__TAURI__.core;
+const { invoke, Channel } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 const ARTIST_LIMIT = 300;
@@ -65,12 +65,15 @@ const ICONS = {
   gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   shrink: '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/>',
   expand: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
   locate: '<path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
 };
 function setIcon(button, name) {
   button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 }
-for (const [id, name] of [["btn-prev", "prev"], ["btn-pause", "pause"], ["btn-next", "next"], ["btn-ban", "ban"], ["btn-mini", "shrink"], ["pl-current", "locate"], ["btn-more", "gear"]]) {
+for (const [id, name] of [["btn-prev", "prev"], ["btn-pause", "pause"], ["btn-next", "next"], ["btn-ban", "ban"], ["btn-mini", "shrink"], ["pl-current", "locate"], ["btn-more", "gear"], ["viz-prev", "left"], ["viz-next", "right"], ["viz-full", "maximize"]]) {
   setIcon($(id), name);
 }
 
@@ -237,6 +240,7 @@ function showTab(name) {
     overPlayer = true;
   }
   state.tab = name;
+  if (name === "visual") loadVisual();
   document.body.classList.toggle("home", name === "home");
   setTabMenu(false);
   for (const b of document.querySelectorAll(".tab")) {
@@ -245,6 +249,7 @@ function showTab(name) {
     b.setAttribute("aria-selected", String(active));
   }
   for (const p of document.querySelectorAll(".panel")) p.hidden = p.id !== `tab-${name}`;
+  document.querySelector("main").classList.toggle("fills", name === "visual");
   $("menu").hidden = true;
   if (name === "artists") loadArtists();
   if (name === "playlist") showPlaylist();
@@ -252,8 +257,34 @@ function showTab(name) {
   if (name === "settings") {
     loadDevices();
     loadBanned();
+    loadMerges();
     loadLibraries();
   }
+}
+
+// ---------- visualization ----------
+
+/** visual.mjs, once its tab was shown; before that nothing of it is loaded. */
+let visual = null;
+let visualLoading = false;
+
+async function loadVisual() {
+  if (visual || visualLoading) return;
+  visualLoading = true;
+  try {
+    const { createVisual } = await import("./visual.mjs");
+    visual = createVisual({
+      t: (key, params) => t(key, params),
+      invoke,
+      Channel,
+      mobile: MOBILE,
+      paused: () => !state.nowPlaying || state.nowPlaying.paused,
+      song: () => trackLabel(state.nowPlaying),
+    });
+  } catch (e) {
+    toast(t("viz.failed", { error: String(e) }));
+  }
+  visualLoading = false;
 }
 
 // ---------- now playing ----------
@@ -286,6 +317,7 @@ function renderNowPlaying(np) {
   if (changed) resetBan();
   // The playlist's cursor moved (or the pause changed nothing there).
   if (changed) playlistMoved();
+  if (visual) visual.changed(changed);
 }
 
 /** Elapsed / total time and the progress bar, from the last `position` event. */
@@ -502,12 +534,14 @@ async function addToPlaylist(ids, at) {
 
 /**
  * The menu of a track `{ id, artist, title, year }`: copy, look up, and (with an
- * id, unless `noAdd`) Play next / Add to end, then `extra` items.
+ * id, unless `noAdd`) Play next / Add to end, then `extra` items; `play` puts
+ * Play at the top.
  */
-function trackMenu(track, { noAdd = false, extra = [] } = {}) {
+function trackMenu(track, { noAdd = false, play = false, extra = [] } = {}) {
   const artist = track.artist || "";
   const title = track.title || "";
   const items = [{ label: t("menu.copy_song"), run: () => copySong(track) }];
+  if (play) items.unshift({ label: t("menu.play_track"), run: () => run("play_track", { id: track.id }) }, "-");
   items.push({
     label: t("menu.lookup_on"),
     sub: state.lookupServices.map((s) => ({
@@ -874,9 +908,10 @@ function clearFilters() {
 }
 
 async function onPlayFiltered() {
-  if (!pl.filter) return;
+  const filter = pl.filter;
+  if (!filter || !(await mayReplacePlaylist())) return;
   try {
-    await invoke("playlist_play_filtered", { filter: pl.filter });
+    await invoke("playlist_play_filtered", { filter });
   } catch (e) {
     toast(String(e));
     return;
@@ -1172,8 +1207,25 @@ async function addGenres(keys) {
   if (n !== undefined) toast(t("playlist.added", { n }));
 }
 
-function playGenres(keys) {
-  run("play_genres", { keys });
+/** Whether the playlist may be replaced: asks when tracks added by hand would go. */
+async function mayReplacePlaylist() {
+  if (!(await run("playlist_asks_replace"))) return true;
+  return Boolean(
+    await confirmDialog({
+      title: t("playlist.replace_title"),
+      text: t("playlist.replace_text"),
+      okLabel: t("playlist.replace_button"),
+      danger: false,
+    }),
+  );
+}
+
+async function playGenres(keys) {
+  if (await mayReplacePlaylist()) run("play_genres", { keys });
+}
+
+async function playAlbum(artist, album) {
+  if (await mayReplacePlaylist()) run("play_album", { artist, album });
 }
 
 function genreOf(key) {
@@ -1476,7 +1528,7 @@ function albumMenu(artist, album) {
     if (n !== undefined) toast(t("playlist.added", { n }));
   };
   return [
-    { label: t("menu.play_album"), run: () => run("play_album", { artist, album }) },
+    { label: t("menu.play_album"), run: () => playAlbum(artist, album) },
     "-",
     { label: t("menu.play_next"), run: add("next") },
     { label: t("menu.add_to_end"), run: add("end") },
@@ -1496,10 +1548,10 @@ function onArtistClick(e) {
       e.stopPropagation();
       const r = button.getBoundingClientRect();
       openCtx(albumMenu(artist, album), r.left, r.bottom);
-    } else run("play_album", { artist, album });
+    } else playAlbum(artist, album);
   } else if (li.classList.contains("track") && trackOf.has(li)) {
     e.stopPropagation();
-    openCtx(trackMenu(trackOf.get(li)), e.clientX, e.clientY);
+    openCtx(trackMenu(trackOf.get(li), { play: true }), e.clientX, e.clientY);
   }
 }
 
@@ -1511,7 +1563,7 @@ function onArtistMenu(e) {
     openCtx(albumMenu(li.dataset.artist, li.dataset.album), e.clientX, e.clientY);
   } else if (li.classList.contains("track") && trackOf.has(li)) {
     e.preventDefault();
-    openCtx(trackMenu(trackOf.get(li)), e.clientX, e.clientY);
+    openCtx(trackMenu(trackOf.get(li), { play: true }), e.clientX, e.clientY);
   }
 }
 
@@ -1749,10 +1801,16 @@ function renderSettings(s) {
   $("mic-duck").value = s.mic_duck || "lower";
   $("mic-level").value = s.mic_level;
   $("mic-level-label").textContent = t("settings.mic_level", { n: s.mic_level });
+  enableMicLevel();
   $("mic-apps").value = s.mic_apps || "";
   renderLookupServices();
   $("volume").value = Math.round(s.volume * 100);
   fill($("volume"));
+}
+
+/** Only lowering (at once, or as an answer) uses the level. */
+function enableMicLevel() {
+  $("mic-level").disabled = !["lower", "ask"].includes($("mic-duck").value);
 }
 
 function renderLookupServices() {
@@ -2194,6 +2252,32 @@ async function loadBanned() {
   $("banned-empty").hidden = rows.length > 0;
 }
 
+/** The genre merges, each with Remove. */
+async function loadMerges() {
+  const rows = await run("list_merges");
+  if (!rows) return;
+  $("merge-list").replaceChildren(
+    ...rows.map((row) => {
+      const label = `${row.from} → ${row.into}`;
+      const button = el("button", { textContent: t("libraries.remove") });
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await invoke("unmerge_genre", { from_key: row.from_key });
+          toast(t("settings.merge_removed", { from: row.from }));
+        } catch (e) {
+          toast(String(e));
+        }
+        loadMerges();
+      });
+      return el("li", {}, el("span", { className: "name", textContent: label, title: label }), button);
+    }),
+  );
+  $("merge-empty").hidden = rows.length > 0;
+}
+
+const loadMergesSoon = debounce(loadMerges, 500);
+
 // ---------- language ----------
 
 /** Loads the texts of `lang` and applies them to the static markup. */
@@ -2217,6 +2301,7 @@ async function loadLanguages(current) {
 
 /** Re-words everything already on screen after a language change. */
 function rerender() {
+  if (visual) visual.texts();
   renderNowPlaying(state.nowPlaying);
   renderStatus(state.status, state.statusChecking);
   renderGenres();
@@ -2243,6 +2328,7 @@ function rerender() {
   if (state.tab === "settings") {
     loadDevices();
     loadBanned();
+    loadMerges();
   }
 }
 
@@ -2283,6 +2369,10 @@ function wire() {
   applyLook(readLook());
   // Android Back: from a view (or the open menu) back to the player.
   window.addEventListener("popstate", () => {
+    if (visual && visual.isFull()) {
+      visual.setFull(false);
+      return;
+    }
     overPlayer = false;
     showTab("home");
   });
@@ -2370,7 +2460,9 @@ function wire() {
   });
   for (const id of ["pl-year-from", "pl-year-to", "pl-unknown-year"]) $(id).addEventListener("change", applyFilter);
   $("pl-current").addEventListener("click", () => {
-    if (!scrollToCurrent()) toast(t("err.nothing_playing"));
+    // With a filter: it is cleared, and the list then shows the current track.
+    if (pl.filter && (!pl.meta || pl.meta.current_index !== null)) clearFilters();
+    else if (!scrollToCurrent()) toast(t("err.nothing_playing"));
   });
   $("pl-list").addEventListener("click", onPlaylistClick);
   $("pl-list").addEventListener("contextmenu", onPlaylistMenu);
@@ -2420,6 +2512,7 @@ function wire() {
       apps: $("mic-apps").value,
     };
     if (state.settings) Object.assign(state.settings, { mic_duck: mic.mode, mic_level: mic.level, mic_apps: mic.apps });
+    enableMicLevel();
     run("set_mic", mic);
   };
   $("mic-duck").addEventListener("change", sendMic);
@@ -2525,6 +2618,7 @@ async function init() {
       pl.facetsFor = "";
       state.artistsStale = true;
       if (state.tab === "artists") reloadArtists();
+      if (state.tab === "settings") loadMergesSoon();
     }),
     listen("track-skipped", (e) => console.info("skipped:", e.payload)),
     listen("unreadable-changed", () => refreshUnreadable()),

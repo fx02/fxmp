@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var termSource: DispatchSourceSignal?
     private var instanceLock: InstanceLock?
     private var keyMonitor: Any?
+    private var wakeObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quitOnTerminateSignal()
@@ -81,13 +82,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model = model
             sink.model = model
             buildMenu(model)
-            watchSpaceKey(model)
+            watchKeys(model)
             let window = MainWindowController(model: model, mini: settings["mini"] as? Bool ?? false)
             mainWindow = window
             statusItem = StatusItemController(model: model) { [weak self] in self?.mainWindow?.show() }
             mediaControls = MediaControls(model: model)
             model.observe(self, [.language]) { [weak self] in self?.buildMenu(model) }
             model.loadInitial()
+            checkConnectionAfterSleep(model)
             refreshLoginItem(enabled: settings["autostart"] as? Bool ?? false)
             // A start at login stays in the menu bar once something is set up.
             let configured = !(settings["libraries"] as? [Any] ?? []).isEmpty ||
@@ -97,11 +99,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             #if DEBUG
             // For screenshots: FXMP_NATIVE_APPEARANCE=light|dark, and FXMP_NATIVE_SHOW=genres|playlist|
-            // playlist-all|artists|artists-open|unreadable|settings|settings-end|editor|local|about|
+            // playlist-all|artists|artists-open|visual|visual-full|visual-silent|unreadable|settings|settings-end|editor|local|about|
             // player|mini|mini-empty|playing|mini-playing|paused|mini-paused|mic|mini-mic|track-menu|lookup-menu|settings-mic|tray-menu|playlist-genres.
             let environment = ProcessInfo.processInfo.environment
             if #available(macOS 10.14, *), let look = environment["FXMP_NATIVE_APPEARANCE"] {
                 NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+            }
+            // FXMP_NATIVE_EDGE=1: over the screen's edge but for a strip, so a script can take
+            // pictures of the window (screencapture -l) without covering anything.
+            if environment["FXMP_NATIVE_EDGE"] != nil, let main = window.window, let screen = NSScreen.main {
+                main.level = .floating
+                main.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+                main.setFrameOrigin(NSPoint(x: screen.frame.maxX - 2, y: screen.frame.minY + 60))
             }
             switch environment["FXMP_NATIVE_SHOW"] {
             case "player"?:
@@ -138,6 +147,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Plays every genre (at the saved volume) to show a full playlist.
                 model.run({ try $0.playGenres(keys: []) })
                 window.selectTab(.playlist)
+            case "visual"?, "visual-full"?, "visual-silent"?:
+                // FXMP_NATIVE_VISUAL names the effect; it stays.
+                if let effect = environment["FXMP_NATIVE_VISUAL"].flatMap(VisualEffect.init(rawValue:)) {
+                    model.visual.effect = effect
+                    model.visual.changes = false
+                }
+                let show = environment["FXMP_NATIVE_SHOW"]
+                if show != "visual-silent" { model.run({ try $0.playGenres(keys: []) }) }
+                window.showVisual(fullScreen: show == "visual-full")
             case "unreadable"?: window.selectTab(.unreadable)
             case "settings"?: window.selectTab(.settings)
             case "settings-end"?: window.selectTab(.settings, scrolledToEnd: true)
@@ -146,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "about"?: showAbout()
             default: break
             }
+            if let keys = environment["FXMP_NATIVE_KEYS"] { type(keys.components(separatedBy: " "), into: window) }
             #endif
         } catch {
             UI.showError(AppModel.message(error))
@@ -153,10 +172,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// After the Mac slept the connection to the server is usually dead: it is
+    /// checked once the network had a moment to come back.
+    private func checkConnectionAfterSleep(_ model: AppModel) {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak model] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { model?.systemWoke() }
+        }
+    }
+
     /// Space plays or pauses in fxmp's windows, as in other players, unless a text
     /// field, a button or a menu takes it.
-    private func watchSpaceKey(_ model: AppModel) {
+    ///
+    /// Cmd-Left and Cmd-Right move the cursor while a text is edited; the menu's
+    /// Previous and Next would take them first.
+    private func watchKeys(_ model: AppModel) {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if [123, 124].contains(event.keyCode),
+               event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+               let text = event.window?.firstResponder as? NSText, text.isEditable {
+                text.keyDown(with: event)
+                return nil
+            }
             guard event.keyCode == 49,
                   event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
                   let window = event.window, window.attachedSheet == nil,
@@ -169,6 +206,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
+    /// FXMP_NATIVE_KEYS="cmd+f abc cmd+left return": sends the keys to the window one
+    /// after the other (words are typed) and logs where the cursor and the selection are.
+    private func type(_ keys: [String], into controller: MainWindowController) {
+        let codes: [String: (UInt16, String)] = [
+            "return": (36, "\r"), "delete": (51, "\u{7f}"), "left": (123, "\u{f702}"), "right": (124, "\u{f703}"),
+            "down": (125, "\u{f701}"), "tab": (48, "\t"), "space": (49, " "),
+        ]
+        func send(_ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags) {
+            guard let window = controller.window, let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
+                isARepeat: false, keyCode: code) else { return }
+            NSApp.postEvent(event, atStart: false)
+        }
+        var left = keys
+        Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { timer in
+            let responder = controller.window?.firstResponder
+            let detail = (responder as? NSTextView).map { "\"\($0.string)\" \($0.selectedRange())" }
+                ?? (responder as? NSTableView).map { "rows \(Array($0.selectedRowIndexes))" } ?? ""
+            NSLog("fxmp keys: %@ %@, playing %@", responder.map { String(describing: Swift.type(of: $0)) } ?? "-", detail,
+                  self.model?.nowPlaying?.title ?? "-")
+            guard !left.isEmpty else { return timer.invalidate() }
+            let key = left.removeFirst()
+            NSLog("fxmp keys: %@", key)
+            controller.window?.makeKey()
+            let name = key.replacingOccurrences(of: "cmd+", with: "")
+            let flags: NSEvent.ModifierFlags = name == key ? [] : .command
+            if let (code, text) = codes[name] {
+                send(code, text, flags)
+            } else if let row = name.hasPrefix("row") ? Int(name.dropFirst(3)) : nil {
+                // Focus on the tab's list, with that row selected.
+                controller.focusList(row: row)
+            } else {
+                for letter in name { send(0, String(letter), flags) }
+            }
+        }
+    }
+
     /// For screenshots, without a sound: the restored (paused) track shown at
     /// 40 % and the volume slider at 65 %, as the views would show those events;
     /// the player itself is not touched (its own position events, which keep
@@ -338,12 +413,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: t("appmenu.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: t("appmenu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: t("appmenu.select_all"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        edit.addItem(item(t("appmenu.find"), #selector(findInTab), "f"))
         add(edit, title: t("appmenu.edit"), to: main)
 
         let controls = NSMenu()
         controls.addItem(item(t("player.pause_resume"), #selector(togglePause), "p"))
         controls.addItem(item(t("player.next"), #selector(nextTrack), String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))))
         controls.addItem(item(t("player.previous"), #selector(previousTrack), String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))))
+        controls.addItem(item(t("playlist.show_current"), #selector(showCurrentTrack), "l"))
         controls.addItem(.separator())
         controls.addItem(item(t("tray.lookup_current"), #selector(lookUpCurrent), ""))
         controls.addItem(item(t("tray.copy_current"), #selector(copyCurrent), ""))
@@ -351,7 +429,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controls.addItem(item(t("tabs.genres"), #selector(showGenres), "1"))
         controls.addItem(item(t("tabs.playlist"), #selector(showPlaylist), "2"))
         controls.addItem(item(t("tabs.artists"), #selector(showArtists), "3"))
-        controls.addItem(item(t("tabs.unreadable"), #selector(showUnreadable), "4"))
+        controls.addItem(item(t("tabs.visual"), #selector(showVisual), "4"))
+        controls.addItem(item(t("tabs.unreadable"), #selector(showUnreadable), "5"))
         add(controls, title: t("tabs.player"), to: main)
 
         let window = NSMenu()
@@ -384,12 +463,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func togglePause() { model?.togglePause() }
     @objc private func nextTrack() { model?.next() }
     @objc private func previousTrack() { model?.previous() }
+    @objc private func findInTab() { mainWindow?.focusSearch() }
+    @objc private func showCurrentTrack() { mainWindow?.showCurrentTrack() }
     @objc private func showMain() { mainWindow?.show() }
     @objc private func copyCurrent() { model?.copyCurrentSong() }
     @objc private func lookUpCurrent() { model?.lookUpCurrentSong() }
     @objc private func showGenres() { mainWindow?.selectTab(.genres) }
     @objc private func showPlaylist() { mainWindow?.selectTab(.playlist) }
     @objc private func showArtists() { mainWindow?.selectTab(.artists) }
+    @objc private func showVisual() { mainWindow?.selectTab(.visual) }
     @objc private func showUnreadable() { mainWindow?.selectTab(.unreadable) }
     @objc private func showSettings() { mainWindow?.selectTab(.settings) }
 }

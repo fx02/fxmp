@@ -24,7 +24,8 @@ enum SliderRole {
 }
 
 /// The look of this device (`look.json` in the data folder, like the web UI's
-/// `fxmp.look` in localStorage): the slider style and the player skin.
+/// `fxmp.look` in localStorage): the slider style, the player skin and the
+/// visualization.
 enum LookStore {
     static let fileName = "look.json"
 
@@ -38,11 +39,26 @@ enum LookStore {
 
     /// Keeps the other keys of the file.
     static func setSliders(_ style: SliderStyle, in folder: URL) throws {
-        try set("sliders", style.rawValue, in: folder)
+        try set(["sliders": style.rawValue], in: folder)
     }
 
     static func setSkin(_ skin: PlayerSkin, in folder: URL) throws {
-        try set("skin", skin.rawValue, in: folder)
+        try set(["skin": skin.rawValue], in: folder)
+    }
+
+    static func visual(in folder: URL) -> VisualSettings {
+        let look = read(folder)
+        var visual = VisualSettings()
+        if let effect = (look["viz_effect"] as? String).flatMap(VisualEffect.init(rawValue:)) { visual.effect = effect }
+        if let changes = look["viz_auto"] as? Bool { visual.changes = changes }
+        if let every = look["viz_seconds"] as? Int, VisualSettings.seconds.contains(every) { visual.every = every }
+        if let rate = look["viz_fps"] as? Int, VisualSettings.rates.contains(rate) { visual.rate = rate }
+        return visual
+    }
+
+    static func setVisual(_ visual: VisualSettings, in folder: URL) throws {
+        try set(["viz_effect": visual.effect.rawValue, "viz_auto": visual.changes, "viz_seconds": visual.every,
+                 "viz_fps": visual.rate], in: folder)
     }
 
     private static func read(_ folder: URL) -> [String: Any] {
@@ -51,9 +67,8 @@ enum LookStore {
             as? [String: Any]) ?? [:]
     }
 
-    private static func set(_ key: String, _ value: String, in folder: URL) throws {
-        var look = read(folder)
-        look[key] = value
+    private static func set(_ values: [String: Any], in folder: URL) throws {
+        let look = read(folder).merging(values) { _, new in new }
         let data = try JSONSerialization.data(withJSONObject: look, options: [.sortedKeys])
         try data.write(to: folder.appendingPathComponent(fileName), options: .atomic)
     }

@@ -61,7 +61,7 @@ button {
   white-space: nowrap;
 }
 button:hover:not(:disabled) { background: var(--hover); }
-button:disabled { opacity: 0.45; }
+button:disabled, input[type="range"]:disabled { opacity: 0.45; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 
@@ -157,13 +157,13 @@ button.ban.confirm { width: auto; padding: 0 8px; background: var(--danger); bor
 .status-row .retry { flex: none; padding: 0 4px; font-size: 12px; }
 
 /* Tabs */
-.tabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border); }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 2px; padding: 0 8px; border-bottom: 1px solid var(--border); }
 .tab {
   border: none;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: none;
-  padding: 6px 10px;
+  padding: 6px 8px;
   color: var(--muted);
 }
 .tab:hover:not(:disabled) { background: none; color: var(--text); }
@@ -565,3 +565,44 @@ body.skin-tonal #btn-pause { background: #3b5ba9; border-color: #3b5ba9; color: 
 body.mobile.home.skin-tonal .now-text { padding: 24px; border-radius: 28px; }
 body.mobile.home.skin-tonal .now-controls button.icon { border-radius: 28px; }
 body.mobile.home.skin-tonal #btn-pause { width: 88px; border-radius: 24px; }
+
+/* Visualization: the picture fills its tab, or the whole screen. */
+main.fills { display: flex; overflow: hidden; }
+.viz { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0; background: #000; }
+.viz-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: manipulation; }
+#viz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; transition: opacity 0.4s; }
+#viz-canvas.quiet { opacity: 0.3; transition: opacity 1.6s; }
+.viz-message, .viz-song {
+  position: absolute;
+  margin: 0;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.viz-message { inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+.viz-song { left: 28px; right: 28px; top: 24px; font-size: 20px; font-weight: 600; opacity: 0; transition: opacity 0.8s; }
+.viz-song.shown { opacity: 1; }
+.viz-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: var(--bg); }
+.viz-bar #viz-effect { flex: 1 1 130px; width: 0; text-overflow: ellipsis; }
+.viz-bar .check { white-space: nowrap; }
+/* A narrow window: the effect and full screen in one row, the rest below. */
+@media (max-width: 620px) {
+  .viz-bar #viz-effect { flex-basis: calc(100% - 160px); }
+  .viz-bar #viz-full { order: 1; }
+  .viz-bar .check { order: 2; }
+  .viz-bar #viz-seconds, .viz-bar #viz-fps { order: 3; }
+}
+
+body.viz-full .viz { position: fixed; inset: 0; z-index: 100; }
+body.viz-full .viz-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  width: min(680px, calc(100% - 24px));
+  transform: translateX(-50%);
+  border-radius: 10px;
+  opacity: 0.9;
+  transition: opacity 0.4s;
+}
+body.viz-full .idle { cursor: none; }
+body.viz-full .idle .viz-bar { opacity: 0; pointer-events: none; }

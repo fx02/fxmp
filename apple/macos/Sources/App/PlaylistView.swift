@@ -35,6 +35,8 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     private var facetsFor: [UInt64] = []
     /// The playlist index to select once the list shows it (after a move).
     private var selectAfterLoad: Int?
+    /// Show the current track once the list without the filter is there.
+    private var showsCurrentAfterLoad = false
     private let emptyLabel = UI.wrapping(fillsWidth: true)
 
     /// Rows of the filtered playlist by row number, as far as loaded.
@@ -90,6 +92,8 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         table.delegate = self
         table.target = self
         table.doubleAction = #selector(playClicked)
+        table.keys.onReturn = { [weak self] in self.map { $0.play(row: $0.table.selectedRow) } }
+        table.keys.onDelete = { [weak self] in self?.removeSelected() }
         let menu = NSMenu()
         menu.delegate = self
         table.menu = menu
@@ -179,7 +183,9 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     /// "Play filtered": what the filters leave becomes the playlist, then all of it shows.
     @objc private func playFiltered() {
         guard let filter = filterJson else { return }
-        model.run({ try $0.playlistPlayFiltered(filterJson: filter) }, done: { self.clearFilters() })
+        model.replacingPlaylist {
+            self.model.run({ try $0.playlistPlayFiltered(filterJson: filter) }, done: { self.clearFilters() })
+        }
     }
 
     @objc private func newPlaylist() {
@@ -235,6 +241,10 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
                 self.table.scrollRowToVisible(row)
             }
             self.updateButtons()
+            if self.showsCurrentAfterLoad {
+                self.showsCurrentAfterLoad = false
+                self.showCurrent()
+            }
         })
     }
 
@@ -246,7 +256,7 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
             ? t("playlist.count", ["n": page.count])
             : t("playlist.count_filtered", ["shown": page.total, "n": page.count])
         if page.count == 0 {
-            emptyLabel.stringValue = t("playlist.empty")
+            emptyLabel.stringValue = t("playlist.empty_double")
         } else if page.total == 0 {
             emptyLabel.stringValue = t("playlist.no_match")
         } else {
@@ -280,11 +290,16 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     @objc private func removeSelected() {
         // From the end, so the indexes before stay valid.
         let entries = table.selectedRowIndexes.compactMap { rows[$0] }.sorted { $0.index > $1.index }
-        guard !entries.isEmpty else { return }
+        guard let first = entries.last?.index else { return }
+        // The entry that takes their place is selected, for the next Delete.
+        selectAfterLoad = count > entries.count ? min(first, count - entries.count - 1) : nil
         model.run({ core in
             for entry in entries {
                 try core.playlistRemove(index: UInt64(entry.index), id: entry.id)
             }
+        }, failed: { text in
+            self.selectAfterLoad = nil
+            UI.showError(text)
         })
     }
 
@@ -306,8 +321,9 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         })
     }
 
-    @objc private func playClicked() {
-        let row = table.clickedRow
+    @objc private func playClicked() { play(row: table.clickedRow) }
+
+    private func play(row: Int) {
         guard row >= 0, let entry = rows[row] else { return }
         model.run({ try $0.playlistJump(index: UInt64(entry.index), id: entry.id) })
     }
@@ -358,10 +374,12 @@ final class PlaylistView: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
                   done: { done in self.model.toast(t("playlist.exported", ["n": done.count, "path": done.path])) })
     }
 
-    @objc private func showCurrent() {
+    /// Scrolls to the current track and selects it; a filter is cleared first.
+    @objc func showCurrent() {
         // Without a filter, the current entry's index is its row.
         guard let index = currentIndex else { return }
         if filter != nil {
+            showsCurrentAfterLoad = true
             clearFilters()
             return
         }

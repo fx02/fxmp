@@ -95,8 +95,8 @@ enum UI {
 
     /// A view-based table in a scroll view, without a header; column `flexible`
     /// takes the width the others leave.
-    static func table(columns: [(id: String, width: CGFloat)], flexible: String) -> (NSScrollView, NSTableView) {
-        let table = NSTableView()
+    static func table(columns: [(id: String, width: CGFloat)], flexible: String) -> (NSScrollView, KeyTableView) {
+        let table = KeyTableView()
         for column in columns {
             let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.id))
             tableColumn.width = column.width
@@ -298,5 +298,38 @@ final class GlyphButton: NSButton {
             result.removeAttribute(NSAttributedString.Key("NSOriginalFont"), range: all)
         }
         return result
+    }
+}
+
+/// What Return and Delete do in a list.
+struct ListKeys {
+    var onReturn: (() -> Void)?
+    var onDelete: (() -> Void)?
+
+    /// Whether `event` was one of them (without a modifier key).
+    func handle(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+        let action: (() -> Void)?
+        switch event.keyCode {
+        case 36, 76: action = onReturn // Return, Enter
+        case 51, 117: action = onDelete // Backspace, Delete
+        default: return false
+        }
+        action?()
+        return action != nil
+    }
+}
+
+final class KeyTableView: NSTableView {
+    var keys = ListKeys()
+    override func keyDown(with event: NSEvent) {
+        if !keys.handle(event) { super.keyDown(with: event) }
+    }
+}
+
+final class KeyOutlineView: NSOutlineView {
+    var keys = ListKeys()
+    override func keyDown(with event: NSEvent) {
+        if !keys.handle(event) { super.keyDown(with: event) }
     }
 }

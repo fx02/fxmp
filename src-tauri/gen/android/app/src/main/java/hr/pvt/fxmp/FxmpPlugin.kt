@@ -8,6 +8,10 @@ import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -34,6 +38,11 @@ class DataArgs {
 @InvokeArg
 class ControlsArgs {
     lateinit var channel: Channel
+}
+
+@InvokeArg
+class ImmersiveArgs {
+    var on: Boolean = false
 }
 
 @InvokeArg
@@ -117,6 +126,33 @@ class FxmpPlugin(private val activity: Activity) : Plugin(activity) {
     fun setControls(invoke: Invoke) {
         controls = invoke.parseArgs(ControlsArgs::class.java).channel
         invoke.resolve()
+    }
+
+    /** The visualization over the whole screen: no system bars, and the screen stays on. */
+    @Command
+    fun immersive(invoke: Invoke) {
+        val on = invoke.parseArgs(ImmersiveArgs::class.java).on
+        activity.runOnUiThread {
+            val window = activity.window
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val attributes = window.attributes
+                attributes.layoutInDisplayCutoutMode =
+                    if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                window.attributes = attributes
+            }
+            if (on) {
+                bars.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                bars.hide(WindowInsetsCompat.Type.systemBars())
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                bars.show(WindowInsetsCompat.Type.systemBars())
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            invoke.resolve()
+        }
     }
 
     /** Starts, updates or (no title) stops the playback service. */

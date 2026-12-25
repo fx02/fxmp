@@ -128,6 +128,8 @@ let banned = try! JSON.decode([BannedTrack].self, """
 """)
 expect(Texts.bannedLabel(banned[0]), "Rock/x.mp3", "an untagged banned track shows its path")
 expect(Texts.bannedLabel(banned[1]), "A – T (1990)", "a banned track's label")
+let merges = try! JSON.decode([GenreMerge].self, #"[{"from_key":"house","from":"House","into":"Electronic"}]"#)
+expect("\(merges[0].fromKey) \(merges[0].from) \(merges[0].into)", "house House Electronic", "a genre merge decodes")
 let hint = try! JSON.decode(ExportHint.self, #"{"file_stem":"Rock","music_folder":"F/MP3/","default_dir":null}"#)
 expect("\(hint.fileStem) \(hint.musicFolder) \(hint.defaultDir == nil)", "Rock F/MP3/ true", "export hint decodes")
 var utc = Calendar(identifier: .gregorian)
@@ -424,6 +426,56 @@ let longLabel = TrayMenu.trackLabel(artist: String(repeating: "a", count: 50), t
 expectTrue(longLabel.count == 60 && longLabel.hasSuffix("… (1991)"), "tray: a long label is shortened before the year")
 expect(TrayMenu.versionText(version: "0.2.0", commit: "abc1234", date: "2026-12-24"), "fxmp 0.2.0 (abc1234, 2026-12-24)",
        "tray: the version line")
+
+// The visualization.
+expect(VisualEffect.nebula.moved(by: -1).rawValue, "galaxy", "visual: before the first effect comes the last")
+expect(VisualEffect.galaxy.moved(by: 1).rawValue, "nebula", "visual: after the last effect comes the first")
+for effect in VisualEffect.allCases {
+    expectTrue(en.t(effect.labelKey) != effect.labelKey && hr.t(effect.labelKey) != effect.labelKey,
+               "visual: \(effect.rawValue) has a name in both languages")
+}
+let visualDir = FileManager.default.temporaryDirectory.appendingPathComponent("fxmp-visual-\(getpid())")
+try! FileManager.default.createDirectory(at: visualDir, withIntermediateDirectories: true)
+expectTrue(LookStore.visual(in: visualDir) == VisualSettings(), "visual: no file, the defaults")
+try! LookStore.setSliders(.thin, in: visualDir)
+let chosen = VisualSettings(effect: .liquid, changes: false, every: 60, rate: 30)
+try! LookStore.setVisual(chosen, in: visualDir)
+expectTrue(LookStore.visual(in: visualDir) == chosen, "visual: the choice is kept")
+expect(LookStore.sliders(in: visualDir).rawValue, "thin", "visual: the other choices stay")
+try! Data(#"{"viz_effect":"gone","viz_seconds":7,"viz_fps":500}"#.utf8)
+    .write(to: visualDir.appendingPathComponent(LookStore.fileName))
+expectTrue(LookStore.visual(in: visualDir) == VisualSettings(), "visual: values out of range are ignored")
+try? FileManager.default.removeItem(at: visualDir)
+
+var visualClock = VisualClock()
+visualClock.step(playing: true, seconds: 10)
+expectTrue(visualClock.light == 1 && visualClock.isSettled(playing: true), "visual: full light while it plays")
+visualClock.step(playing: false, seconds: 0.2)
+expectTrue(visualClock.light < 1 && !visualClock.isSettled(playing: false), "visual: a pause fades")
+visualClock.step(playing: false, seconds: 10)
+expectTrue(visualClock.isSettled(playing: false), "visual: then it is settled")
+expectTrue(!VisualClock.runs(visible: true, playing: false, settled: true), "visual: nothing runs in a settled pause")
+expectTrue(!VisualClock.runs(visible: false, playing: true, settled: false), "visual: nothing runs unseen")
+expectTrue(VisualClock.runs(visible: true, playing: true, settled: true), "visual: it runs while it plays in view")
+
+var visualSize = VisualSize()
+let retina = visualSize.picture(for: CGSize(width: 5120, height: 2880), lowPower: false)
+expectTrue(retina.width * retina.height <= VisualSize.mostPixels * 1.01, "visual: a Retina screen is bounded")
+expectTrue(abs(retina.width / retina.height - 16.0 / 9) < 0.01, "visual: the shape stays")
+expectTrue(visualSize.picture(for: CGSize(width: 640, height: 360), lowPower: true) == CGSize(width: 640, height: 360),
+           "visual: a small view is drawn pixel for pixel")
+var steps = 0
+for _ in 0..<1000 where visualSize.took(0.02, rate: 60) { steps += 1 }
+expectTrue(steps == VisualSize.steps.count - 1, "visual: a slow chip draws less, down to a limit")
+var sharper = false
+for _ in 0..<700 where visualSize.took(0.0005, rate: 60) { sharper = true }
+expectTrue(sharper && visualSize.step == VisualSize.steps.count - 2, "visual: a fast one steps up again")
+
+expectTrue(SoundPicture(Data(count: 12)) == nil, "visual: a short frame is refused")
+let soundFloats: [Float] = (0..<(5 + 64 + 1024)).map { Float($0) }
+let sound = soundFloats.withUnsafeBytes { SoundPicture(Data($0)) }
+expectTrue(sound?.beat == 3 && sound?.bands.first == 5 && sound?.wave.first == 69 && sound?.wave.count == 1024,
+           "visual: the frame's fields are where the core puts them")
 
 if failures > 0 {
     print("\(failures) FAILED")

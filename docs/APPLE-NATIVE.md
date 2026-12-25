@@ -81,7 +81,8 @@ Old Macs decide the toolkit:
    (step 3)" below.
 4. iOS app: the same views in a phone layout, background playback, the lock
    screen.
-5. Visualization in Metal on both.
+5. Visualization in Metal on both. macOS done (0.2.0), see "The visualization"
+   below; iOS comes with its app.
 6. Distribution: a signed, notarized macOS app; TestFlight and then the App
    Store for iOS (see the ROADMAP).
 
@@ -106,7 +107,7 @@ try core.shutdown()                   // on quit: saves playlist and settings
 
 - `FxmpCore(config:sink:)` starts the app; then `settings`, `saveSettings`,
   `libraries`, `saveLibrary`, `setLibraryEnabled`, `removeLibrary`,
-  `testConnection`, `retryConnection`, `connectionStatus`, `genres`,
+  `testConnection`, `retryConnection`, `systemWoke`, `connectionStatus`, `genres`,
   `playGenres`, `togglePause`, `next`, `previous`, `seek`, `setVolume`,
   `nowPlaying`, `position`, `playlist`, `playlistRandomize`, `playlistRemove`,
   `startScan`, `cancelScan`, `scanStatus`, `banCurrent`, `banned`, `unban`,
@@ -309,6 +310,9 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   Check folder; the first library's servers are saved with `saveSettings`, the
   others with `saveLibrary`; passwords go to the keychain service
   `fxmp` through the core. A new library that is on is scanned at once.
+- After sleep: five seconds after the Mac woke (`NSWorkspace.didWakeNotification`)
+  the connections are checked again, so the status line is right and a dead
+  connection is replaced before the next track needs it.
 - Notifications: a new track shows `Artist – Title` and the year when the
   setting is on (`NSUserNotification`, the API macOS 10.13 has).
 - Start at login: the LaunchAgent `~/Library/LaunchAgents/fxmp.plist` that runs
@@ -405,9 +409,21 @@ with Retry when the music cannot be read; short messages ("Added 3 tracks…",
   `~/Library/Logs/hr.pvt.fxmp/fxmp.log`, the Tauri app's. SIGTERM
   quits like Cmd+Q (playlist and settings saved).
 
+### The visualization
+
+- `VisualView.swift` is the tab, its full screen and its clock; it asks the core
+  for a frame of analysis (`crates/core/src/audio/visual.rs`: waveform, 64 bands,
+  bass, middle, treble and beat) for each picture, and stops when the window
+  cannot be seen, another tab is open or the music is paused.
+- `VisualRenderer.swift` keeps the picture of the frame before and draws the
+  new one over a moved copy of it, as MilkDrop does. The eight effects are in
+  `Resources/visual.metal`, compiled when the view is first shown (so that one
+  source serves every macOS from 10.13). A Mac without Metal gets a message.
+- `Tests/visual-frames.sh <song> <folder>` draws every effect to pictures
+  without a window and prints what each costs; look at them after a change.
+
 Not carried over from the Tauri app on macOS: the portable `fxmp-data` folder.
-Not done yet: the iOS app,
-the Metal visualization and distribution (signing, notarization) are the
+Not done yet: the iOS app and distribution (signing, notarization) are the
 next steps (see "Order of work").
 Checked only by screenshots and through the core's API so far, not by
 clicking: the context menus (the track menu with "Look up on" and its sites
@@ -442,14 +458,19 @@ or paused (the pause or the play symbol),
 question open, `track-menu` and `lookup-menu` — the player's track menu or
 its "Look up on" sites opened, `settings-mic` — Settings at the microphone
 setting, `playlist-genres` — the playlist's genre filter open with two
-genres ticked, `tray-menu` — the menu bar item's menu opened, in the look of
+genres ticked, `visual`, `visual-full`, `visual-silent` — the visualization, in
+full screen, without music, `tray-menu` — the menu bar item's menu opened, in the look of
 `FXMP_NATIVE_APPEARANCE`)
 to open a view for a screenshot, `FXMP_NATIVE_APPEARANCE` (`light`, `dark`)
 and `FXMP_NATIVE_SLIDER_STATE` (`hover`, `pressed`: every styled slider drawn
-so). On a throwaway data folder no window size or place is remembered. A
-debug build writes its LaunchAgent into `LaunchAgents` in its data folder,
-never into `~/Library/LaunchAgents`, and reads the web view look from
-`WebKit` there:
+so). `FXMP_NATIVE_EDGE=1` parks the window at the screen's edge,
+`FXMP_NATIVE_VISUAL=<name>` picks the effect (`tunnel`), and
+`FXMP_NATIVE_KEYS="cmd+f abc return row2 delete"` types keys into the window
+and logs what they did. `--profile` instead of `--debug` builds the same app
+with optimized Swift, for measuring. On a throwaway data folder no window size
+or place is remembered. A debug build writes its LaunchAgent into
+`LaunchAgents` in its data folder, never into `~/Library/LaunchAgents`, and
+reads the web view look from `WebKit` there:
 
 ```sh
 open -n --env FXMP_NATIVE_DATA_DIR=/tmp/fxmp-try \

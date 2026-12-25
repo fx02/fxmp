@@ -13,6 +13,7 @@ use super::deck::{Deck, LoadCtx, Ramp};
 use super::dsp::{apply_ceiling, db_to_lin, equal_power, LoudnessMeter};
 use super::output::{Sink, SinkFactory, SinkWrite};
 use super::prefetch::PrefetchConfig;
+use super::tap::Tap;
 use crate::failure::Failure;
 use crate::source::MusicSource;
 use crate::TrackId;
@@ -142,6 +143,7 @@ enum Msg {
 /// Handle to the engine thread; dropping it stops the engine.
 pub struct Player {
     tx: Sender<Msg>,
+    tap: Arc<Tap>,
     /// Engine loop iterations, to check the engine does not spin.
     #[cfg(test)]
     loops: Arc<std::sync::atomic::AtomicU64>,
@@ -156,6 +158,7 @@ impl Player {
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         let engine = Engine::new(rx, tx.clone(), source, sinks, events, cfg);
+        let tap = engine.tap.clone();
         #[cfg(test)]
         let loops = engine.loops.clone();
         std::thread::Builder::new()
@@ -164,6 +167,7 @@ impl Player {
             .expect("spawn player thread");
         Self {
             tx,
+            tap,
             #[cfg(test)]
             loops,
         }
@@ -171,6 +175,11 @@ impl Player {
 
     pub fn send(&self, c: Command) {
         let _ = self.tx.send(Msg::Cmd(c));
+    }
+
+    /// What it plays, for a visualization (see [`super::visual::Visual`]).
+    pub fn tap(&self) -> Arc<Tap> {
+        self.tap.clone()
     }
 }
 
@@ -240,6 +249,7 @@ struct Engine {
     pending: Vec<f32>,
     pending_pos: usize,
     scratch: Vec<f32>,
+    tap: Arc<Tap>,
     loops: Arc<std::sync::atomic::AtomicU64>,
 }
 
@@ -299,6 +309,7 @@ impl Engine {
             pending: Vec::with_capacity(BLOCK * 2),
             pending_pos: 0,
             scratch: Vec::with_capacity(BLOCK * 2),
+            tap: Arc::default(),
             loops: Arc::default(),
         }
     }
@@ -636,6 +647,7 @@ impl Engine {
                 self.sink_retry_at = None;
                 let rate = sink.sample_rate();
                 self.sink = Some(sink);
+                self.tap.set_rate(rate);
                 if rate != self.rate {
                     self.change_rate(rate);
                 }
@@ -952,6 +964,10 @@ impl Engine {
             }
             SinkWrite::Ok(n) => {
                 self.pending_pos += n;
+                if self.tap.on() {
+                    let left = (self.pending.len() - self.pending_pos) / 2;
+                    self.tap.behind(left + sink.frames_behind());
+                }
                 if self.pending_pos >= self.pending.len() {
                     self.pending.clear();
                     self.pending_pos = 0;
@@ -1029,6 +1045,10 @@ impl Engine {
                 self.normalize,
                 step,
             );
+        }
+        // Before the volume: a visualization moves however quiet it is.
+        if self.tap.on() {
+            self.tap.push(&self.pending);
         }
         let pause_target = if self.paused { 0.0 } else { 1.0 };
         for f in self.pending.as_chunks_mut::<2>().0 {

@@ -19,8 +19,8 @@ use crate::playlist::{PlaylistFacets, PlaylistPage, QueueFilter};
 use crate::settings::{Library, ServerConfig, Settings};
 use crate::state::{self, lock, NowPlaying, PositionPayload, ScanStatus};
 use api::{
-    AddAt, Album, AlbumTrack, BannedTrack, ExportHint, Exported, Genre, LibraryInfo,
-    LookupServiceInfo, UnreadableRow,
+    AddAt, Album, AlbumTrack, BannedTrack, ExportHint, Exported, Genre, GenreMerge,
+    LibraryInfo, LookupServiceInfo, UnreadableRow,
 };
 
 /// Runs `f` on a new thread and waits for it without blocking the caller's thread.
@@ -223,6 +223,16 @@ pub async fn playlist_move(app: AppHandle, from: usize, to: usize, id: TrackId) 
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn playlist_asks_replace(app: AppHandle) -> CmdResult<bool> {
+    run(app, |_, st| Ok(api::playlist_asks_replace(st))).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn play_track(app: AppHandle, id: TrackId) -> CmdResult<()> {
+    run(app, move |_, st| api::play_track(st, id)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn playlist_randomize(app: AppHandle) -> CmdResult<()> {
     run(app, |_, st| api::playlist_randomize(st)).await
 }
@@ -332,6 +342,16 @@ pub async fn merge_genre(app: AppHandle, from_key: String, into_display: String)
         api::merge_genre(st, from_key, into_display)
     })
     .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_merges(app: AppHandle) -> CmdResult<Vec<GenreMerge>> {
+    run(app, |_, st| api::list_merges(st)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn unmerge_genre(app: AppHandle, from_key: String) -> CmdResult<()> {
+    run(app, move |_, st| api::unmerge_genre(st, from_key)).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -518,7 +538,7 @@ pub async fn mic_respond(app: AppHandle, answer: crate::mic::Answer) -> CmdResul
 /// The window's size before it became the mini player, to go back to.
 static FULL_SIZE: Mutex<Option<tauri::LogicalSize<f64>>> = Mutex::new(None);
 /// The full window's size when none was remembered (as in `tauri.conf.json`).
-const FULL_DEFAULT: tauri::LogicalSize<f64> = tauri::LogicalSize::new(420.0, 640.0);
+const FULL_DEFAULT: tauri::LogicalSize<f64> = tauri::LogicalSize::new(540.0, 640.0);
 const FULL_MIN: tauri::LogicalSize<f64> = tauri::LogicalSize::new(320.0, 360.0);
 
 /// The mini player on or off: the window shrinks to the now-playing bar,

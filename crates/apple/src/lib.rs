@@ -10,13 +10,14 @@
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fxmp_app::api::AddAt;
 use fxmp_app::credentials::{self, CredentialStore, Keychain};
 use fxmp_app::logfile::LogSink;
 use fxmp_app::state::Platform;
+use fxmp_app::visual::Visual;
 use fxmp_app::{devdata, migrate, weblook, App, Host};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -318,6 +319,8 @@ impl Host for SinkHost {
 #[derive(uniffi::Object)]
 pub struct FxmpCore {
     app: App,
+    /// Listens to the player while the visualization is shown.
+    visual: Mutex<Option<Visual>>,
 }
 
 #[uniffi::export]
@@ -339,7 +342,10 @@ impl FxmpCore {
                 fixed_dirs: true,
             };
             let app = App::start(Arc::new(SinkHost(sink)), platform).map_err(failed)?;
-            Ok(Arc::new(FxmpCore { app }))
+            Ok(Arc::new(FxmpCore {
+                app,
+                visual: Mutex::new(None),
+            }))
         })
     }
 
@@ -429,6 +435,33 @@ impl FxmpCore {
         guard(|| self.app.retry_connection().map_err(failed))
     }
 
+    /// The Mac woke from sleep: checks the connections again.
+    pub fn system_woke(&self) -> Res<()> {
+        guard(|| {
+            self.app.system_woke();
+            Ok(())
+        })
+    }
+
+    /// What the visualization draws now: little-endian `f32`s (bass, middle, treble,
+    /// beat, level, 64 bands, 512 points of the wave as left and right). The first
+    /// call starts listening to the player; [`Self::visual_stop`] ends it.
+    pub fn visual_frame(&self) -> Res<Vec<u8>> {
+        guard(|| {
+            let mut visual = self.visual.lock().unwrap_or_else(PoisonError::into_inner);
+            let visual = visual.get_or_insert_with(|| self.app.visual());
+            Ok(visual.frame().to_bytes())
+        })
+    }
+
+    /// The visualization is not shown any more: nothing listens to the player.
+    pub fn visual_stop(&self) -> Res<()> {
+        guard(|| {
+            *self.visual.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            Ok(())
+        })
+    }
+
     /// The connection status (JSON `StatusPayload`, or `null`).
     pub fn connection_status(&self) -> Res<String> {
         guard(|| to_json(&self.app.connection_status().map_err(failed)?))
@@ -488,6 +521,16 @@ impl FxmpCore {
                 .map_err(failed)?;
             to_json(&page)
         })
+    }
+
+    /// Whether to ask before the playlist is replaced (it has tracks added by hand).
+    pub fn playlist_asks_replace(&self) -> Res<bool> {
+        guard(|| Ok(self.app.playlist_asks_replace()))
+    }
+
+    /// Plays track `id` now, after the current one; the playlist goes on after it.
+    pub fn play_track(&self, id: i64) -> Res<()> {
+        guard(|| self.app.play_track(id).map_err(failed))
     }
 
     pub fn playlist_randomize(&self) -> Res<()> {
@@ -702,6 +745,16 @@ impl FxmpCore {
     /// Merges genre `from_key` into the known genre `into_display`.
     pub fn merge_genre(&self, from_key: String, into_display: String) -> Res<()> {
         guard(|| self.app.merge_genre(from_key, into_display).map_err(failed))
+    }
+
+    /// The genre merges (JSON array of `GenreMerge`).
+    pub fn merges(&self) -> Res<String> {
+        guard(|| to_json(&self.app.merges().map_err(failed)?))
+    }
+
+    /// Takes the merge of genre `from_key` back.
+    pub fn unmerge_genre(&self, from_key: String) -> Res<()> {
+        guard(|| self.app.unmerge_genre(from_key).map_err(failed))
     }
 
     /// The unreadable files (JSON array of `UnreadableRow`).
