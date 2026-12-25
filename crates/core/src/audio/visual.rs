@@ -222,7 +222,9 @@ impl Analyzer {
     fn loudness(&mut self, heard: &[[f32; 2]], rate: f32, dt: f32) {
         let per_hz = WINDOW as f32 / rate;
         let energy = |from: f32, to: f32| {
-            let bins = &self.output[(from * per_hz) as usize..(to * per_hz) as usize];
+            // At a low rate (a headset after a call) the spectrum ends below `to`.
+            let bin = |hz: f32| ((hz * per_hz) as usize).min(self.output.len());
+            let bins = &self.output[bin(from)..bin(to)];
             (bins.iter().map(|c| c.norm_sqr()).sum::<f32>()).sqrt() * 4.0 / WINDOW as f32
         };
         let (bass, mid, treble) = (
@@ -406,5 +408,28 @@ mod tests {
             .collect();
         assert_eq!(v.len(), 5 + BANDS + 2 * WAVE);
         assert_eq!((v[3], v[5], v[69], v[70]), (0.5, 0.25, 0.1, 0.2));
+    }
+
+    /// No output opened yet (rate 0), or a headset left at a call's rate: half the
+    /// rate is below the bands' and the treble's upper edge.
+    #[test]
+    fn a_low_or_unknown_rate_gives_a_frame() {
+        for rate in [0, 1, 8_000, 16_000, 22_050] {
+            let tap = Arc::new(Tap::default());
+            tap.set_rate(rate);
+            let frame = Visual::new(tap).frame().clone();
+            assert!(frame.bands.iter().all(|b| *b == 0.0), "{rate} Hz");
+
+            let tone: Vec<[f32; 2]> = (0..WINDOW).map(|i| [(i as f32 * 0.8).sin(); 2]).collect();
+            let frame = Analyzer::default()
+                .frame(&tone, rate.max(1) as f32, 0.02)
+                .clone();
+            assert!(frame
+                .to_bytes()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|b| f32::from_le_bytes(*b).is_finite()));
+        }
     }
 }
