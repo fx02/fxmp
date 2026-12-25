@@ -27,6 +27,7 @@ cd "$root"
 export RUSTC_WRAPPER="$root/scripts/rustc-remap.sh"
 cargo tauri android build --apk --target aarch64 --target armv7
 unsigned="src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk"
+scripts/check-private-paths.sh target/{aarch64-linux-android,armv7-linux-androideabi}/release/libfxmp_lib.so
 aligned="$(mktemp -t fxmp-aligned).apk"
 "$build_tools/zipalign" -f -p 4 "$unsigned" "$aligned"
 "$build_tools/apksigner" sign --ks "$keys/fxmp-release.jks" --ks-key-alias fxmp \

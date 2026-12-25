@@ -14,6 +14,7 @@ export RUSTC_WRAPPER="$root/scripts/rustc-remap.sh"
 target=x86_64-pc-windows-msvc
 cargo tauri build --runner cargo-xwin --target "$target" --bundles nsis
 release="$root/target/$target/release"
+scripts/check-private-paths.sh "$release/fxmp.exe"
 mkdir -p "$out"
 cp "$release/bundle/nsis/fxmp_${version}_x64-setup.exe" "$out/"
 stage="$(mktemp -d)"

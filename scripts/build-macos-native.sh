@@ -65,6 +65,7 @@ for arch in arm64 x86_64; do
 done
 lipo -create "$objects/fxmp-arm64" "$objects/fxmp-x86_64" -output "$app/Contents/MacOS/fxmp"
 strip -x "$app/Contents/MacOS/fxmp" 2>/dev/null || true
+if [ "$bundle_id" = hr.pvt.fxmp ]; then scripts/check-private-paths.sh "$app/Contents/MacOS/fxmp"; fi
 
 sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_ID@/$bundle_id/g" -e "s/@COMMIT@/$commit/g" -e "s/@BUILD_DATE@/$build_date/g" "$macos/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" >/dev/null
