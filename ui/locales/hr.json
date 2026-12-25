@@ -317,6 +317,7 @@
   "about.version": "Verzija {version}",
   "about.build": "Verzija koda {commit}, {date}",
   "about.github": "Izvorni kod na GitHubu",
+  "about.licenses": "Licence softvera u fxmp-u",
   "conn.missing": "Mapa s glazbom nije pronađena. Je li disk spojen?",
   "scan.library_progress": "{library} ({index}/{count}): {text}",
   "scan.offline": "Nedostupno, pjesme su zadržane: {names}.",

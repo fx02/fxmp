@@ -370,6 +370,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         link[.link] = URL(string: Identity.projectURL)!
         link[.foregroundColor] = NSColor.linkColor
         credits.append(NSAttributedString(string: model.t("about.github"), attributes: link))
+        if let licenses = Bundle.main.url(forResource: "third-party-licenses", withExtension: "txt") {
+            credits.append(NSAttributedString(string: "\n", attributes: plain))
+            link[.link] = licenses
+            credits.append(NSAttributedString(string: model.t("about.licenses"), attributes: link))
+        }
         NSApp.orderFrontStandardAboutPanel(options: [
             NSApplication.AboutPanelOptionKey.credits: credits,
             NSApplication.AboutPanelOptionKey.applicationVersion: version,

@@ -416,6 +416,8 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.08); background:
 .about .about-name { margin: 0 2px 2px; font-weight: 600; }
 .about .note { margin: 2px; }
 .about .row { flex-wrap: wrap; }
+.licenses summary { cursor: pointer; margin: 6px 2px; }
+.licenses iframe { width: 100%; height: 50vh; border: 1px solid var(--border); border-radius: 6px; background: #fff; color-scheme: light; }
 button.link { background: none; border-color: transparent; color: var(--accent); padding-left: 2px; padding-right: 2px; text-decoration: underline; }
 button.link:hover:not(:disabled) { background: none; filter: brightness(1.15); }
 

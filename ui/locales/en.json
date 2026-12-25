@@ -309,6 +309,7 @@
   "about.version": "Version {version}",
   "about.build": "Build {commit}, {date}",
   "about.github": "Source code on GitHub",
+  "about.licenses": "Licenses of the software in fxmp",
   "conn.missing": "Music folder not found. Is the disk connected?",
   "scan.library_progress": "{library} ({index}/{count}): {text}",
   "scan.offline": "Not reachable, their tracks were kept: {names}.",

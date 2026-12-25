@@ -56,7 +56,7 @@ frameworks=(-framework AppKit -framework MediaPlayer -framework Security -framew
 
 for arch in arm64 x86_64; do
     echo "== swiftc $arch (macOS $minos)"
-    xcrun swiftc "${swift_flags[@]}" -swift-version 5 -target "$arch-apple-macosx$minos" \
+    xcrun swiftc "${swift_flags[@]}" -file-prefix-map "$HOME=~" -swift-version 5 -target "$arch-apple-macosx$minos" \
         -module-name fxmp -I "$slice/Headers" -L "$slice" -lfxmp_apple "${frameworks[@]}" \
         -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
         -Xlinker -dead_strip \
@@ -70,6 +70,7 @@ sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_ID@/$bundle_id/g" -e "s/@COMMIT@/$
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 cp ui/locales/en.json ui/locales/hr.json "$app/Contents/Resources/locales/"
+cp ui/third-party-licenses.txt LICENSE "$app/Contents/Resources/"
 cp "$macos/Resources/visual.metal" "$app/Contents/Resources/"
 cp src-tauri/icons/icon.icns "$app/Contents/Resources/AppIcon.icns"
 # The menu bar icon (a template image), the Tauri tray's.

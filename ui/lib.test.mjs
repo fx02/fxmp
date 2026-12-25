@@ -320,8 +320,8 @@ test("mergeChoices: genres with tracks first; other known genres only when searc
 
 test("serverFromForm trims fields and turns an empty domain into null", () => {
   assert.deepEqual(
-    serverFromForm({ host: " 10.111.100.2 ", share: "F", root: "/MP3 ", username: " music ", domain: " " }),
-    { host: "10.111.100.2", share: "F", root: "/MP3", username: "music", domain: null, enabled: true },
+    serverFromForm({ host: " 192.0.2.20 ", share: "F", root: "/MP3 ", username: " music ", domain: " " }),
+    { host: "192.0.2.20", share: "F", root: "/MP3", username: "music", domain: null, enabled: true },
   );
   assert.equal(serverFromForm({ host: "h", share: "s", root: "", username: "u", domain: "WG" }).domain, "WG");
   assert.equal(serverFromForm({ host: "h", enabled: false }).enabled, false);
@@ -345,10 +345,10 @@ test("missingUsername", () => {
 });
 
 test("passwordRequired when the keychain account (host/username) or share is new", () => {
-  const saved = { host: "10.111.100.2", share: "F", root: "MP3", username: "music", domain: null };
+  const saved = { host: "192.0.2.20", share: "F", root: "MP3", username: "music", domain: null };
   assert.equal(passwordRequired(saved, { ...saved }), false);
   assert.equal(passwordRequired(saved, { ...saved, root: "Other", domain: "WG" }), false);
-  assert.equal(passwordRequired(saved, { ...saved, host: "10.111.0.2" }), true);
+  assert.equal(passwordRequired(saved, { ...saved, host: "192.0.2.10" }), true);
   assert.equal(passwordRequired(saved, { ...saved, username: "other" }), true);
   assert.equal(passwordRequired(saved, { ...saved, share: "G" }), true);
   assert.equal(passwordRequired(null, saved), true, "server not saved before");
