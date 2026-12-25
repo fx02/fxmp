@@ -86,6 +86,8 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         outline.headerView = nil
         outline.usesAlternatingRowBackgroundColors = true
         outline.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        // Else opening a row widens the names and pushes the lengths and + out of the view.
+        outline.autoresizesOutlineColumn = false
         outline.dataSource = self
         outline.delegate = self
         outline.target = self
