@@ -19,8 +19,8 @@ use crate::playlist::{PlaylistFacets, PlaylistPage, QueueFilter};
 use crate::settings::{Library, ServerConfig, Settings};
 use crate::state::{self, lock, NowPlaying, PositionPayload, ScanStatus};
 use api::{
-    AddAt, Album, AlbumTrack, BannedTrack, ExportHint, Exported, Genre, GenreMerge,
-    LibraryInfo, LookupServiceInfo, UnreadableRow,
+    AddAt, Album, AlbumTrack, BannedTrack, ExportHint, Exported, Genre, GenreMerge, LibraryInfo,
+    LookupServiceInfo, UnreadableRow,
 };
 
 /// Runs `f` on a new thread and waits for it without blocking the caller's thread.

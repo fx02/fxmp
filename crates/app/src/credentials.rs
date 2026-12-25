@@ -316,8 +316,8 @@ mod tests {
     fn accounts_are_per_library_host_and_user() {
         assert_eq!(SERVICE, "fxmp");
         assert_eq!(
-            account(1, " 10.111.100.2 ", "music "),
-            "library-1/10.111.100.2/music"
+            account(1, " 192.0.2.20 ", "music "),
+            "library-1/192.0.2.20/music"
         );
         assert_ne!(account(1, "h", "u"), account(2, "h", "u"));
     }
@@ -325,12 +325,12 @@ mod tests {
     fn two_servers() -> Settings {
         Settings {
             primary: ServerConfig {
-                host: "10.111.100.2".into(),
+                host: "192.0.2.20".into(),
                 username: "music".into(),
                 ..ServerConfig::default()
             },
             secondary: Some(ServerConfig {
-                host: "10.111.0.2".into(),
+                host: "192.0.2.10".into(),
                 username: "backup".into(),
                 ..ServerConfig::default()
             }),
@@ -341,8 +341,8 @@ mod tests {
     #[test]
     fn old_entries_move_to_the_first_library_and_go_once_verified() {
         let m = MemoryStore::default();
-        m.set("10.111.100.2/music", "pw1").unwrap();
-        m.set("10.111.0.2/backup", "pw2").unwrap();
+        m.set("192.0.2.20/music", "pw1").unwrap();
+        m.set("192.0.2.10/backup", "pw2").unwrap();
         m.set("10.9.9.9/someone", "other").unwrap();
         let s = two_servers();
         assert_eq!(migrate_legacy(&m, &s), 2);
@@ -350,8 +350,8 @@ mod tests {
             m.accounts(),
             [
                 "10.9.9.9/someone",
-                "library-1/10.111.0.2/backup",
-                "library-1/10.111.100.2/music"
+                "library-1/192.0.2.10/backup",
+                "library-1/192.0.2.20/music"
             ],
             "an entry of no configured server is left alone"
         );
@@ -381,10 +381,10 @@ mod tests {
     #[test]
     fn an_entry_that_does_not_read_back_is_not_deleted() {
         let m = ReadOnly::default();
-        m.0.set("10.111.100.2/music", "pw1").unwrap();
+        m.0.set("192.0.2.20/music", "pw1").unwrap();
         let s = two_servers();
         assert_eq!(migrate_legacy(&m, &s), 0);
-        assert_eq!(m.0.accounts(), ["10.111.100.2/music"], "kept");
+        assert_eq!(m.0.accounts(), ["192.0.2.20/music"], "kept");
         assert_eq!(
             server_password(&m, 1, &s.primary).as_deref(),
             Some("pw1"),
@@ -400,21 +400,21 @@ mod tests {
     #[test]
     fn a_partly_moved_entry_is_finished() {
         let m = MemoryStore::default();
-        m.set("10.111.100.2/music", "pw1").unwrap();
-        m.put(1, "10.111.100.2", "music", "pw1");
+        m.set("192.0.2.20/music", "pw1").unwrap();
+        m.put(1, "192.0.2.20", "music", "pw1");
         assert_eq!(migrate_legacy(&m, &two_servers()), 1);
-        assert_eq!(m.accounts(), ["library-1/10.111.100.2/music"]);
+        assert_eq!(m.accounts(), ["library-1/192.0.2.20/music"]);
     }
 
     #[test]
     fn deleting_a_server_password_also_drops_its_old_entry() {
         let m = MemoryStore::default();
         let s = two_servers();
-        m.set("10.111.100.2/music", "old").unwrap();
+        m.set("192.0.2.20/music", "old").unwrap();
         set_server_password(&m, 1, &s.primary, "new").unwrap();
-        m.put(2, "10.111.100.2", "music", "two");
+        m.put(2, "192.0.2.20", "music", "two");
         delete_server_password(&m, 1, &s.primary).unwrap();
-        assert_eq!(m.accounts(), ["library-2/10.111.100.2/music"]);
+        assert_eq!(m.accounts(), ["library-2/192.0.2.20/music"]);
     }
 
     /// A keychain that asks the user for the old entry, who says no: every read
@@ -425,7 +425,7 @@ mod tests {
     }
     impl CredentialStore for Refusing {
         fn get(&self, account: &str) -> Option<String> {
-            if account == "10.111.100.2/music" {
+            if account == "192.0.2.20/music" {
                 self.prompts
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }

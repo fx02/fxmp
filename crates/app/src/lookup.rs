@@ -286,7 +286,7 @@ mod tests {
             "https://evil.com/?u=https://www.last.fm",
             "https://www.last.fm:8443/x",
             "https://user@www.last.fm/x",
-            "smb://10.111.100.2/F",
+            "smb://192.0.2.20/F",
             "file:///etc/passwd",
             "https://de.wikipedia.org/w/index.php?search=x",
         ] {

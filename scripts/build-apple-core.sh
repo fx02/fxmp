@@ -14,6 +14,7 @@ export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-10.13}"
 # target, so objects the Tauri build made for macOS 12 would be reused.
 target_dir="$root/target/apple-$MACOSX_DEPLOYMENT_TARGET"
 targets=(aarch64-apple-darwin x86_64-apple-darwin)
+export RUSTC_WRAPPER="$root/scripts/rustc-remap.sh"
 lib=libfxmp_apple.a
 build="$root/apple/build"
 generated="$root/apple/Generated"

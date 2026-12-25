@@ -6,7 +6,7 @@ Status: approved for the macOS phase
 ## 1. Intent and rationale
 
 The owner has a large, well-tagged music collection on a NAS (SMB share
-`\\10.111.100.2\F\MP3`, protected by username and password), organized into
+`\\192.0.2.20\F\MP3`, protected by username and password), organized into
 folders by artist or genre. They listen "by mood": sometimes trance, sometimes
 chillout, jazz, local music, dnb, metal, oldies, and sometimes everything
 together.
@@ -25,7 +25,7 @@ the way while it runs.
 ## 2. Goals
 
 1. **Source:** SMB share. Host/IP, share and path can be changed in settings
-   (default `10.111.100.2`, share `F`, path `MP3`). It also takes a username,
+   (default `192.0.2.20`, share `F`, path `MP3`). It also takes a username,
    password and an optional domain/workgroup.
 2. **Index:** recursive tree scan and tag reading (artist, album, title, genre,
    duration, track number, ReplayGain if present). The result is stored in a
@@ -134,8 +134,8 @@ the way while it runs.
   macOS-only shortcuts in the core, but for Windows nothing is delivered in
   the first phase except a CI build, if it passes.
 
-- **Servers:** the primary is `10.111.100.2`, Windows 10 (SMB 3.x, NTLMv2,
-  signing possible). The backup is `10.111.0.2`, Unraid (Samba), with the same
+- **Servers:** the primary is `192.0.2.20`, Windows 10 (SMB 3.x, NTLMv2,
+  signing possible). The backup is `192.0.2.10`, Unraid (Samba), with the same
   music. Port 445 on both is reachable from the development Mac, so testing is
   done against the real servers.
 - **Primary and backup source (my decision):** settings support a primary and

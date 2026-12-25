@@ -49,6 +49,29 @@ Building: JDK 17, the Android SDK with NDK 27 and the Rust Android targets
 signs with a key kept outside the repository (`FXMP_ANDROID_KEYS`, see the
 script); an update must be signed with the same key.
 
+### Windows, on a Mac
+
+`scripts/build-windows.sh` cross-builds the installer and the portable zip (what
+it needs is in the script). The `.msi` comes only from CI.
+
+### Release
+
+1. Set the version in `src-tauri/tauri.conf.json` and the crates' `Cargo.toml`;
+   move the done items in [ROADMAP.md](ROADMAP.md); update "What's new" in the
+   README.
+2. After a dependency change run `scripts/gen-licenses.py` and commit
+   `ui/third-party-licenses.txt` (About shows it).
+3. Run the tests (below), then build from the commit to be released:
+   `scripts/package-macos.sh`, `scripts/build-windows.sh`,
+   `scripts/build-android.sh`. All three keep the builder's home folder out of
+   the binaries (`scripts/rustc-remap.sh`).
+4. Try each build: it starts, connects, plays.
+5. Check that nothing private is in the changes: keys, passwords, addresses.
+6. Push, wait for a green CI run, take its `.msi`.
+7. Write `SHA256SUMS.txt` over all files (`shasum -a 256 *`), then publish the
+   tag `v<version>` with the `.dmg`, the setup `.exe`, the `.msi`, the portable
+   zip, the `.apk` and the checksums.
+
 ## Visualization
 
 The player's samples are taken from the mix before the volume by a lock-free
@@ -127,8 +150,8 @@ SMP_DATA_DIR=$(mktemp -d) SMP_MIGRATE_FROM=/path/to/a/copy cargo run -p fxmp
 ```
 CI (`.github/workflows/build.yml`, on push to `main` and `feat/**` branches,
 and manually) runs the tests and builds the native macOS app's `.dmg`
-(`scripts/package-macos.sh`) and the Windows `.msi`/`.exe` as artifacts. Every action is pinned by commit SHA. The Windows
-job may fail without failing the run until its first green build.
+(`scripts/package-macos.sh`) and the Windows `.msi`/`.exe` as artifacts. Every action is pinned by commit SHA.
+The Android APK is not built there.
 
 ## SMB client
 

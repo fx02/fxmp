@@ -514,7 +514,7 @@ mod tests {
                 ..ServerConfig::default()
             },
             secondary: Some(ServerConfig {
-                host: "10.111.0.2".into(),
+                host: "192.0.2.10".into(),
                 username: "music".into(),
                 ..ServerConfig::default()
             }),
@@ -601,7 +601,7 @@ mod tests {
     fn settings_never_serialize_password() {
         let s = Settings {
             secondary: Some(ServerConfig {
-                host: "10.111.0.2".into(),
+                host: "192.0.2.10".into(),
                 username: "music".into(),
                 domain: Some("WORKGROUP".into()),
                 ..ServerConfig::default()

@@ -1769,7 +1769,8 @@ fn the_tap_hears_what_plays_at_any_volume_and_goes_quiet_in_a_pause() {
     assert_eq!(rms(&h.output()[RATE as usize / 5..]), 0.0, "and is silent");
     // Neither the end of the queue nor its start: what is heard now, continuous.
     assert!(
-        out.windows(2).all(|w| (w[1][0] - w[0][0]).abs() < AMP * 0.1),
+        out.windows(2)
+            .all(|w| (w[1][0] - w[0][0]).abs() < AMP * 0.1),
         "the window has a hole"
     );
 

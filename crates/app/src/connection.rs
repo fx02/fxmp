@@ -1297,10 +1297,10 @@ mod tests {
     #[test]
     fn test_target_uses_form_values_or_saved_settings() {
         let creds = MemoryStore::default();
-        creds.put(1, "10.111.100.2", "music", "saved-pw");
+        creds.put(1, "192.0.2.20", "music", "saved-pw");
         let settings = Settings {
             primary: ServerConfig {
-                host: "10.111.100.2".into(),
+                host: "192.0.2.20".into(),
                 share: "F".into(),
                 root: "MP3".into(),
                 username: "music".into(),
@@ -1313,7 +1313,7 @@ mod tests {
         let t = test_target(&settings, &creds, 1, "primary", None, None).unwrap();
         assert_eq!(
             (t.host.as_str(), t.password.as_str()),
-            ("10.111.100.2", "saved-pw")
+            ("192.0.2.20", "saved-pw")
         );
         let t = test_target(&settings, &creds, 1, "primary", None, Some(String::new())).unwrap();
         assert_eq!(
@@ -1323,7 +1323,7 @@ mod tests {
 
         // Unsaved form values, typed password.
         let form = ServerConfig {
-            host: "10.111.0.2".into(),
+            host: "192.0.2.10".into(),
             share: "music".into(),
             root: "MP3".into(),
             username: "backup".into(),
@@ -1339,7 +1339,7 @@ mod tests {
             Some("typed".into()),
         )
         .unwrap();
-        assert_eq!((t.host.as_str(), t.share.as_str()), ("10.111.0.2", "music"));
+        assert_eq!((t.host.as_str(), t.share.as_str()), ("192.0.2.10", "music"));
         assert_eq!(
             (t.username.as_str(), t.password.as_str()),
             ("backup", "typed")
@@ -1380,11 +1380,11 @@ mod tests {
     #[test]
     fn servers_use_keychain_password_per_server() {
         let creds = MemoryStore::default();
-        creds.put(1, "10.111.100.2", "music", "pw1");
-        creds.put(1, "10.111.0.2", "backup", "pw2");
+        creds.put(1, "192.0.2.20", "music", "pw1");
+        creds.put(1, "192.0.2.10", "backup", "pw2");
         let settings = Settings {
             primary: ServerConfig {
-                host: "10.111.100.2".into(),
+                host: "192.0.2.20".into(),
                 share: "F".into(),
                 root: "MP3".into(),
                 username: " music ".into(),
@@ -1392,7 +1392,7 @@ mod tests {
                 enabled: true,
             },
             secondary: Some(ServerConfig {
-                host: "10.111.0.2".into(),
+                host: "192.0.2.10".into(),
                 share: "music".into(),
                 root: "/MP3".into(),
                 username: "backup".into(),
@@ -1406,7 +1406,7 @@ mod tests {
         let p = servers.primary.as_ref().unwrap().config();
         assert_eq!(
             (p.host.as_str(), p.username.as_str()),
-            ("10.111.100.2", "music")
+            ("192.0.2.20", "music")
         );
         assert_eq!(p.password, "pw1");
         assert_eq!(p.domain, None);
@@ -1638,16 +1638,40 @@ mod tests {
         use Which::*;
         let err = |e: E| Some(Err(e));
         assert_eq!(verdict(Some(Ok(())), err(E::Auth)), (ConnStatus::Ok, None));
-        assert_eq!(verdict(err(E::Auth), Some(Ok(()))), (ConnStatus::Auth, Some(Primary)));
-        assert_eq!(verdict(err(E::Timeout), Some(Ok(()))), (ConnStatus::Secondary, Some(Primary)));
-        assert_eq!(verdict(err(E::Timeout), err(E::Auth)), (ConnStatus::Auth, Some(Secondary)));
-        assert_eq!(verdict(err(E::NotFound), err(E::Timeout)), (ConnStatus::NotFound, Some(Primary)));
-        assert_eq!(verdict(err(E::Timeout), None), (ConnStatus::Timeout, Some(Primary)));
-        assert_eq!(verdict(err(E::Io("x".into())), None), (ConnStatus::Unreachable, Some(Primary)));
-        assert_eq!(verdict(None, err(E::NotFound)), (ConnStatus::NotFound, Some(Secondary)));
+        assert_eq!(
+            verdict(err(E::Auth), Some(Ok(()))),
+            (ConnStatus::Auth, Some(Primary))
+        );
+        assert_eq!(
+            verdict(err(E::Timeout), Some(Ok(()))),
+            (ConnStatus::Secondary, Some(Primary))
+        );
+        assert_eq!(
+            verdict(err(E::Timeout), err(E::Auth)),
+            (ConnStatus::Auth, Some(Secondary))
+        );
+        assert_eq!(
+            verdict(err(E::NotFound), err(E::Timeout)),
+            (ConnStatus::NotFound, Some(Primary))
+        );
+        assert_eq!(
+            verdict(err(E::Timeout), None),
+            (ConnStatus::Timeout, Some(Primary))
+        );
+        assert_eq!(
+            verdict(err(E::Io("x".into())), None),
+            (ConnStatus::Unreachable, Some(Primary))
+        );
+        assert_eq!(
+            verdict(None, err(E::NotFound)),
+            (ConnStatus::NotFound, Some(Secondary))
+        );
         assert_eq!(verdict(None, Some(Ok(()))), (ConnStatus::Ok, None));
         assert_eq!(verdict(None, None), (ConnStatus::Unreachable, None));
-        assert_eq!(verdict(err(E::NoRoute), None), (ConnStatus::NoRoute, Some(Primary)));
+        assert_eq!(
+            verdict(err(E::NoRoute), None),
+            (ConnStatus::NoRoute, Some(Primary))
+        );
     }
 
     #[test]

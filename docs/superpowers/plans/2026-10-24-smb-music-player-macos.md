@@ -19,7 +19,7 @@
 - Shuffle: a fresh Fisher–Yates shuffle from an RNG seeded from OS entropy each time a selection is started. First track ≠ first track of the previous start of the same selection. No repeats within a pass. A new pass does not start with the last played track.
 - An unreadable file is skipped silently. After **3** consecutive failures it is excluded from shuffle until the next scan.
 - Passwords only in the keychain (service `smb-music-player`, account `{host}/{username}`). Never in a file or in the log.
-- Settings defaults: primary server `10.111.100.2`, share `F`, path `MP3`. The secondary server is optional (suggested value in the UI: `10.111.0.2`). Notifications off, autostart off.
+- Settings defaults: primary server `192.0.2.20`, share `F`, path `MP3`. The secondary server is optional (suggested value in the UI: `192.0.2.10`). Notifications off, autostart off.
 - Launching the app does not start a scan if the catalog exists. The app connects to SMB itself and does not rely on an OS mount.
 - UI strings are in Croatian (the app's Croatian locale). This plan describes them in English.
 - Integration tests against a real SMB server read `SMB_TEST_HOST`, `SMB_TEST_SHARE`, `SMB_TEST_PATH`, `SMB_TEST_USER`, `SMB_TEST_PASS` from the file `.env.test` (in `.gitignore`) and are marked `#[ignore]`.
@@ -281,8 +281,8 @@ README.md
   - `SmbSource::connect(cfg: SmbConfig) -> Result<Self>` which implements `MusicSource`
   - `pub enum SourceError { Auth, Unreachable, NotFound, Io(String), Timeout }` with mapping from library errors. The UI distinguishes `Auth` from `Unreachable`.
 
-- [ ] **Step 1: Prepare credentials.** Ask the owner to create `.env.test` (based on `.env.test.example`) with an SMB user for `10.111.100.2`. Do not ask for the password in chat.
-- [ ] **Step 2: Spike (time-boxed, thrown away).** Try the pure-Rust crate `smb` (smb-rs). Against a real server it must: (a) list `F/MP3`, (b) read 1 MB from offset 0 and from an offset in the middle of a file, (c) return a distinct error for a wrong password. Repeat against `10.111.0.2` (Samba/Unraid). If the crate fails any of these points on either server, try `libsmb2` via FFI (static build from source in `build.rs`). Record the decision and the reason in the `README.md` section "SMB client".
+- [ ] **Step 1: Prepare credentials.** Ask the owner to create `.env.test` (based on `.env.test.example`) with an SMB user for `192.0.2.20`. Do not ask for the password in chat.
+- [ ] **Step 2: Spike (time-boxed, thrown away).** Try the pure-Rust crate `smb` (smb-rs). Against a real server it must: (a) list `F/MP3`, (b) read 1 MB from offset 0 and from an offset in the middle of a file, (c) return a distinct error for a wrong password. Repeat against `192.0.2.10` (Samba/Unraid). If the crate fails any of these points on either server, try `libsmb2` via FFI (static build from source in `build.rs`). Record the decision and the reason in the `README.md` section "SMB client".
 - [ ] **Step 3: Failing tests** in `tests/smb_live.rs`, all `#[ignore]` and reading `.env.test`:
   - `live_walk_lists_audio`: at least 1 entry, all `rel_path` values without a leading `/`
   - `live_open_read_and_seek`: read the first 64 KiB, seek to `size/2`, read 64 KiB. The bytes match a second open.
@@ -473,7 +473,7 @@ README.md
   - Test: `connection_status_maps_errors`, where `Unreachable` → `unreachable`, `Auth` → `auth`, and a fallback to secondary → `secondary`.
 
 - [ ] **Step 1: Failing tests** (in `src-tauri`, pure logic without the Tauri runtime):
-  - `settings_defaults_match_spec`: host `10.111.100.2`, share `F`, root `MP3`, crossfade on and 5, normalize true, notify false, autostart false
+  - `settings_defaults_match_spec`: host `192.0.2.20`, share `F`, root `MP3`, crossfade on and 5, normalize true, notify false, autostart false
   - `settings_clamp_crossfade`: 0 → 1, 15 → 10
   - `settings_never_serialize_password`: the JSON does not contain `password`
   - `catalog_provider_records_last_first_and_failures`

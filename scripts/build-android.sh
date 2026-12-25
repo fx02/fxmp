@@ -24,6 +24,7 @@ for f in fxmp-release.jks password.txt; do
 done
 
 cd "$root"
+export RUSTC_WRAPPER="$root/scripts/rustc-remap.sh"
 cargo tauri android build --apk --target aarch64 --target armv7
 unsigned="src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk"
 aligned="$(mktemp -t fxmp-aligned).apk"

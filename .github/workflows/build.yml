@@ -56,9 +56,6 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    # Not yet built on real Windows: until its first green run, a Windows-only
-    # failure must not hide the macOS result.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (toolchain set below)

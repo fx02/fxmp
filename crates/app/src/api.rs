@@ -1642,7 +1642,7 @@ mod tests {
     fn two_servers() -> Settings {
         Settings {
             primary: ServerConfig {
-                host: " 10.111.100.2 ".into(),
+                host: " 192.0.2.20 ".into(),
                 share: "F".into(),
                 root: "/MP3/".into(),
                 username: "music".into(),
@@ -1650,7 +1650,7 @@ mod tests {
                 enabled: true,
             },
             secondary: Some(ServerConfig {
-                host: "10.111.0.2".into(),
+                host: "192.0.2.10".into(),
                 share: "F".into(),
                 root: "".into(),
                 username: "backup".into(),
@@ -1667,15 +1667,15 @@ mod tests {
         let loc = |s: &Settings, w, p| file_location(s, 1, w, p);
         assert_eq!(
             loc(&s, None, "Rock/A b.mp3").path,
-            "smb://10.111.100.2/F/MP3/Rock/A b.mp3"
+            "smb://192.0.2.20/F/MP3/Rock/A b.mp3"
         );
         assert_eq!(
             loc(&s, Some(Which::Primary), "x.mp3").url,
-            "smb://10.111.100.2/F/MP3/x.mp3"
+            "smb://192.0.2.20/F/MP3/x.mp3"
         );
         assert_eq!(
             loc(&s, Some(Which::Secondary), "x.mp3").url,
-            "smb://10.111.0.2/F/x.mp3"
+            "smb://192.0.2.10/F/x.mp3"
         );
         let one = Settings {
             secondary: None,
@@ -1683,7 +1683,7 @@ mod tests {
         };
         assert_eq!(
             loc(&one, Some(Which::Secondary), "x.mp3").url,
-            "smb://10.111.100.2/F/MP3/x.mp3",
+            "smb://192.0.2.20/F/MP3/x.mp3",
             "falls back to the primary"
         );
         let both = loc(&one, None, "x.mp3");
@@ -1707,11 +1707,11 @@ mod tests {
         let l = file_location(&s, 1, None, "Rock & Roll/A b#1 100%?ž.mp3");
         assert_eq!(
             l.url,
-            "smb://10.111.100.2/F/MP3/Rock%20&%20Roll/A%20b%231%20100%25%3F%C5%BE.mp3"
+            "smb://192.0.2.20/F/MP3/Rock%20&%20Roll/A%20b%231%20100%25%3F%C5%BE.mp3"
         );
         assert_eq!(
             l.path,
-            "smb://10.111.100.2/F/MP3/Rock & Roll/A b#1 100%?ž.mp3"
+            "smb://192.0.2.20/F/MP3/Rock & Roll/A b#1 100%?ž.mp3"
         );
     }
 
@@ -1720,8 +1720,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(crate::settings::FILE_NAME);
         let creds = MemoryStore::default();
-        creds.put(1, "10.111.100.2", "music", "pw1");
-        creds.put(1, "10.111.0.2", "backup", "pw2");
+        creds.put(1, "192.0.2.20", "music", "pw1");
+        creds.put(1, "192.0.2.10", "backup", "pw2");
         let local = |id: LibraryId| crate::settings::Library {
             id,
             name: String::new(),
@@ -1772,7 +1772,7 @@ mod tests {
         assert_eq!(Settings::load(&path).unwrap(), saved, "saved at once");
         assert_eq!(
             creds.accounts(),
-            ["library-1/10.0.0.9/music2", "library-1/10.111.0.2/backup"],
+            ["library-1/10.0.0.9/music2", "library-1/192.0.2.10/backup"],
             "the old main server's password is gone"
         );
     }
@@ -1782,10 +1782,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(crate::settings::FILE_NAME);
         let creds = MemoryStore::default();
-        creds.put(1, "10.111.100.2", "music", "pw1");
-        creds.put(1, "10.111.0.2", "backup", "pw2");
+        creds.put(1, "192.0.2.20", "music", "pw1");
+        creds.put(1, "192.0.2.10", "backup", "pw2");
         creds
-            .set("10.111.100.2/music", "from before libraries")
+            .set("192.0.2.20/music", "from before libraries")
             .unwrap();
         creds.put(2, "10.0.0.7", "u", "pw3");
         let start = Settings {
@@ -2144,7 +2144,7 @@ mod tests {
         assert_eq!(l.url, "smb://nas/Music/x.mp3");
         assert_eq!(
             file_location(&s, 1, None, "x.mp3").url,
-            "smb://10.111.100.2/F/MP3/x.mp3"
+            "smb://192.0.2.20/F/MP3/x.mp3"
         );
         // A library removed meanwhile: just the path.
         assert_eq!(file_location(&s, 9, None, "x.mp3").path, "x.mp3");
