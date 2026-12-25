@@ -443,6 +443,10 @@ server's address), an **On** switch and (except the main one) **Remove**:
 
 ## Known limitations
 
+A damaged `catalog.db` is kept as `catalog.db.bad-<time>` and fxmp starts with an
+empty library, which it fills with a new scan; bans and play history stay in the
+damaged file. A crash writes its reason to the log.
+
 Planned work is listed in [ROADMAP.md](ROADMAP.md).
 
 - The app is not signed (see `xattr` above).

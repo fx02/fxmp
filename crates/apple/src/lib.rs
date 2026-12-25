@@ -953,6 +953,7 @@ pub fn init_logging(log_dir: String) -> Res<String> {
         let path = sink.attach(&dir).map_err(|e| failed(e.to_string()))?;
         if log::set_logger(&LOGGER).is_ok() {
             log::set_max_level(log::LevelFilter::Info);
+            fxmp_app::logfile::log_panics();
         }
         log::info!(
             "fxmp {} (native) log: {}",
@@ -972,6 +973,18 @@ mod tests {
             data_dir: dir.into(),
             keychain_service: service.into(),
         }
+    }
+
+    #[test]
+    fn a_panic_is_written_to_the_log_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = init_logging(dir.path().display().to_string()).unwrap();
+        let _ = std::panic::catch_unwind(|| panic!("it broke here"));
+        let text = std::fs::read_to_string(log).unwrap();
+        assert!(
+            text.contains("ERROR") && text.contains("it broke here"),
+            "{text}"
+        );
     }
 
     #[test]

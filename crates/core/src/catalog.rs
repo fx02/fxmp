@@ -412,6 +412,41 @@ impl Catalog {
         Self::init(Connection::open(path)?)
     }
 
+    /// [`Catalog::open`], but a damaged file is kept as `<name>.bad-<unix time>`
+    /// and an empty catalog takes its place, so the app starts and can scan again.
+    pub fn open_or_replace(path: &Path) -> Result<Self> {
+        let error = match Self::open(path) {
+            Ok(catalog) => return Ok(catalog),
+            Err(e) => e,
+        };
+        use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+        let crate::Error::Db(rusqlite::Error::SqliteFailure(cause, _)) = &error else {
+            return Err(error);
+        };
+        if !matches!(cause.code, DatabaseCorrupt | NotADatabase) {
+            return Err(error);
+        }
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let with = |suffix: &str| {
+            let mut name = path.as_os_str().to_owned();
+            name.push(suffix);
+            std::path::PathBuf::from(name)
+        };
+        let aside = with(&format!(".bad-{secs}"));
+        std::fs::rename(path, &aside)?;
+        // SQLite must not replay the old journal into the new file.
+        for journal in ["-wal", "-shm"] {
+            let _ = std::fs::rename(with(journal), with(&format!(".bad-{secs}{journal}")));
+        }
+        log::error!(
+            "damaged {} ({error}): kept as {}, starting with an empty catalog",
+            path.display(),
+            aside.display()
+        );
+        Self::open(path)
+    }
     pub fn open_in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
     }
@@ -1652,6 +1687,31 @@ impl Catalog {
 mod tests {
     use super::*;
     use crate::failure::{FailCode, Failure};
+
+    #[test]
+    fn a_damaged_catalog_is_kept_aside_and_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("catalog.db");
+        std::fs::write(&path, "not a database ".repeat(500)).unwrap();
+        assert!(Catalog::open(&path).is_err());
+        assert!(Catalog::open_or_replace(&path).unwrap().is_empty().unwrap());
+        let kept = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|e| {
+                let name = e.as_ref().unwrap().file_name();
+                name.to_string_lossy().starts_with("catalog.db.bad-")
+            })
+            .count();
+        assert_eq!(kept, 1);
+        // Another failure (here: no such folder) replaces nothing.
+        assert!(Catalog::open_or_replace(&dir.path().join("no/catalog.db")).is_err());
+        // A good one stays.
+        let good = Catalog::open_or_replace(&path).unwrap();
+        good.upsert_track(1, "a.mp3", 1, 1, &TrackMeta::default())
+            .unwrap();
+        drop(good);
+        assert!(!Catalog::open_or_replace(&path).unwrap().is_empty().unwrap());
+    }
 
     #[test]
     fn a_transaction_that_reads_first_does_not_fail_on_another_connections_write() {

@@ -32,6 +32,7 @@ pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(LOG_FILTER))
         .target(env_logger::Target::Pipe(Box::new(log_sink.clone())))
         .init();
+    logfile::log_panics();
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default();
     // First, so a second launch exits before anything else starts. A debug build

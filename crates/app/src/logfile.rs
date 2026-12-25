@@ -64,6 +64,16 @@ impl LogFile {
     }
 }
 
+/// Writes every panic to the log (and still to stderr, as before): a crash would
+/// otherwise leave nothing in the file. Call it once, after the logger is set.
+pub fn log_panics() {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("{info}");
+        before(info);
+    }));
+}
+
 /// Where log lines go: stderr always, the file once [`LogSink::attach`]ed.
 #[derive(Clone, Default)]
 pub struct LogSink(Arc<Mutex<Option<LogFile>>>);

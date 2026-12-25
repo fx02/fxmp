@@ -286,7 +286,7 @@ impl AppState {
         i18n::set_current(&settings.language);
         // Genre keys renamed by newer genre rules (saved with the next settings write).
         settings.last_selection = migrate_selection(&settings.last_selection);
-        let query = Catalog::open(&catalog_path)?;
+        let query = Catalog::open_or_replace(&catalog_path)?;
         // Libraries that are off (or that the settings lost) are marked before
         // anything is read, so the restored playlist leaves their tracks out.
         if let Err(e) = query.set_disabled_libraries(&libraries_off(&settings, &query)) {
