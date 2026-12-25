@@ -151,7 +151,7 @@ SMP_DATA_DIR=$(mktemp -d) SMP_MIGRATE_FROM=/path/to/a/copy cargo run -p fxmp
 CI (`.github/workflows/build.yml`, on push to `main` and `feat/**` branches,
 and manually) runs the tests and builds the native macOS app's `.dmg`
 (`scripts/package-macos.sh`) and the Windows `.msi`/`.exe` as artifacts. Every action is pinned by commit SHA.
-The Android APK is not built there.
+An Android job checks that the APK builds (unsigned, no artifact).
 
 ## SMB client
 

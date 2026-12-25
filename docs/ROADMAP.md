@@ -7,7 +7,7 @@ What the owner asked for that is not done yet. The order is not a priority.
 - **Lower memory use** on Windows and Android: a native UI instead of the
   WebView, as on macOS since 0.2.0.
 - **A web version** hosted on Debian.
-- **Android:** local folders on the phone; a release build in CI.
+- **Android:** local folders on the phone.
 
 ## Idea: warn when the output device runs at a call-quality rate
 
