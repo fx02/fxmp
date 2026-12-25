@@ -2,6 +2,7 @@
 name = "fxmp-apple"
 version = "0.2.0"
 edition = "2021"
+license = "MIT"
 publish = false
 
 # fxmp_app for Swift through UniFFI: the native Apple apps link the static

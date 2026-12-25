@@ -49,3 +49,7 @@ for Android. Plays MP3, FLAC and OGG Vorbis.
 
 Builds are on the [Releases](https://github.com/fx02/fxmp/releases) page.
 Installation and the full guide: [docs/MANUAL.md](docs/MANUAL.md).
+
+## License
+
+[MIT](LICENSE). The code in `vendor/` and `ui/vendor/` keeps its own licenses.

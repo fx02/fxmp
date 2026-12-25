@@ -2,6 +2,7 @@
 name = "fxmp-app"
 version = "0.2.0"
 edition = "2021"
+license = "MIT"
 
 # The app's logic without a user interface: settings, libraries and their
 # connections, the playlist, the player state, scans. The Tauri shell

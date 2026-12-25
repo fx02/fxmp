@@ -2,6 +2,7 @@
 name = "fxmp-core"
 version = "0.2.0"
 edition = "2021"
+license = "MIT"
 
 [dependencies]
 lofty = "0.25.4"

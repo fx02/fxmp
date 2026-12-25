@@ -2,6 +2,7 @@
 name = "uniffi-bindgen"
 version = "0.2.0"
 edition = "2021"
+license = "MIT"
 publish = false
 
 # The UniFFI binding generator at the workspace's UniFFI version, run by
