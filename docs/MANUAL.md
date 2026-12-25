@@ -14,7 +14,8 @@ apps stay as they are.
 1. Download the `.dmg` (`fxmp_<version>_universal.dmg`), open it and
    drag the app into `Applications`.
 2. The app is neither signed nor notarized, so macOS blocks it on first launch.
-   Remove the quarantine flag:
+   Allow it in System Settings → Privacy & Security → **Open Anyway** (macOS 14
+   and older: right-click the app → Open). Or remove the quarantine flag:
 
    ```sh
    xattr -dr com.apple.quarantine "/Applications/fxmp.app"
@@ -188,7 +189,8 @@ server's address), an **On** switch and (except the main one) **Remove**:
   found. Is the disk connected?" and is not scanned.
 - The status dot shows the worst state of the libraries in use; its tooltip
   lists each one ("USB: Music folder not found. Is the disk connected?"). A
-  library that is down is checked again every 15 s, so a disk plugged back in
+  library that is down is checked again after 2 s, then ever less often, up to
+  every 15 s, so a disk plugged back in
   (or a VPN coming up) recovers on its own. When the music cannot be read, the
   status line says why and where: a refused password ("10.0.0.5 refused the
   password for ana"), a share or folder that is not there ("Not found on the
