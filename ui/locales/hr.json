@@ -316,6 +316,7 @@
   "migrate.failed": "Kopiranje kataloga i postavki iz aplikacije SMB Music Player nije uspjelo. Zatvori SMB Music Player, zatim zatvori fxmp i ponovno ga pokreni: pokušava ponovno pri svakom pokretanju dok kopiranje ne uspije. Dotad fxmp kreće prazan, a ono što sada postaviš ne ostaje.",
   "about.version": "Verzija {version}",
   "about.build": "Verzija koda {commit}, {date}",
+  "about.usage": "Memorija {memory} MB · CPU {cpu} %",
   "about.github": "Izvorni kod na GitHubu",
   "about.licenses": "Licence softvera u fxmp-u",
   "conn.missing": "Mapa s glazbom nije pronađena. Je li disk spojen?",

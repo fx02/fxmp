@@ -107,7 +107,7 @@ differences:
   drag), and Ban there bans at once, without the window's question; a
   notification tells which track it was.
 - **About** is in the app menu (fxmp → About fxmp), with the version, the
-  build and the link to the source; **Settings…** (Cmd+,) opens the Settings
+  build, the memory and CPU fxmp uses now, and the link to the source; **Settings…** (Cmd+,) opens the Settings
   tab. The Player menu has Pause/Resume (Cmd+P), Next (Cmd+→), Previous
   (Cmd+←), Show the current track (Cmd+L), Look up current song, Copy current
   song and the tabs (Cmd+1 to 5: Genres, Playlist, Artists, Visualization,
@@ -439,7 +439,9 @@ server's address), an **On** switch and (except the main one) **Remove**:
   Dock icon brings the window back. Minimizing (yellow button) puts the window
   in the Dock as usual. **Cmd+Q** (or Quit in the menu bar menu) quits.
 - **Version**: the **About** tab (the last one) shows the version, the commit
-  it was built from and the build date, with a link to the source code on
+  it was built from, the build date, and the memory and CPU fxmp uses now (CPU
+  as in the system's own monitor: of one core on macOS and Android, of the whole
+  computer on Windows), with a link to the source code on
   GitHub (https://github.com/fx02/fxmp). A build without git (a source tarball)
   shows "unknown" as the commit.
 

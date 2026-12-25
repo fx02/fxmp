@@ -787,6 +787,11 @@ impl FxmpCore {
         guard(|| self.app.set_restore_rate(on).map_err(failed))
     }
 
+    /// "Memory 62 MB · CPU 1.3%" now, for "About" (the share since the last call).
+    pub fn usage_text(&self) -> Res<Option<String>> {
+        guard(|| Ok(fxmp_app::usage::text()))
+    }
+
     /// The current song as "Artist – Title (Year)", for copying; `None` when
     /// nothing is loaded.
     pub fn current_song_text(&self) -> Res<Option<String>> {

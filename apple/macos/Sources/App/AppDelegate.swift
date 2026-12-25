@@ -351,6 +351,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: About
 
+    private var usageTimer: Timer?
+
     @objc private func showAbout() {
         guard let model = model else { return }
         let info = Bundle.main.infoDictionary ?? [:]
@@ -365,7 +367,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: center,
         ]
         // The panel shows the name, the version and the copyright line itself.
-        credits.append(NSAttributedString(string: lines.dropFirst().joined(separator: "\n") + "\n\n", attributes: plain))
+        let build = lines.dropFirst().joined(separator: "\n")
+        let usage = (try? model.core.usageText()) ?? ""
+        credits.append(NSAttributedString(string: "\(build)\n\(usage)\n\n", attributes: plain))
         var link = plain
         link[.link] = URL(string: Identity.projectURL)!
         link[.foregroundColor] = NSColor.linkColor
@@ -382,6 +386,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApplication.AboutPanelOptionKey(rawValue: "Version"): "",
         ])
         NSApp.activate(ignoringOtherApps: true)
+        followUsage(usage, model)
+    }
+
+    /// Memory and CPU in the About panel, every second while it is open. The panel is
+    /// the system's: without a text view that shows `usage` the first figures stay.
+    private func followUsage(_ usage: String, _ model: AppModel) {
+        usageTimer?.invalidate()
+        func textView(in view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView, text.string.contains(usage) { return text }
+            return view.subviews.lazy.compactMap(textView).first
+        }
+        guard !usage.isEmpty,
+              let view = NSApp.windows.lazy.compactMap({ $0.contentView.flatMap(textView) }).first else { return }
+        var shown = usage
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak view] timer in
+            guard let view = view, view.window?.isVisible == true, let storage = view.textStorage else {
+                return timer.invalidate()
+            }
+            let range = (storage.string as NSString).range(of: shown)
+            guard range.length > 0, let now = try? model.core.usageText() else { return }
+            storage.replaceCharacters(in: range, with: now)
+            shown = now
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        usageTimer = timer
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

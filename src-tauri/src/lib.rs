@@ -200,6 +200,7 @@ pub fn run() {
             commands::current_song_text,
             commands::set_lookup_service,
             commands::app_about,
+            commands::app_usage,
             commands::open_project_page,
             commands::open_local_network_settings,
             visual::visual_start,

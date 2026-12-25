@@ -255,6 +255,7 @@ function showTab(name) {
   if (name === "artists") loadArtists();
   if (name === "playlist") showPlaylist();
   if (name === "unreadable") loadUnreadable();
+  if (name === "about") showUsage();
   if (name === "settings") {
     loadDevices();
     loadBanned();
@@ -461,6 +462,18 @@ function renderAbout() {
   $("about-version").textContent = t("about.version", { version: a.version });
   $("about-build").textContent = t("about.build", { commit: a.commit, date: a.build_date });
   $("btn-github").title = a.url;
+}
+
+/** Memory and CPU, every second while "About" is in view. */
+let usageTimer = 0;
+async function showUsage() {
+  clearTimeout(usageTimer);
+  if (state.tab !== "about") return;
+  if (!document.hidden && $("about-usage").offsetParent) {
+    $("about-usage").textContent = (await invoke("app_usage").catch(() => null)) || "";
+  }
+  clearTimeout(usageTimer);
+  usageTimer = setTimeout(showUsage, 1000);
 }
 
 // ---------- track context menu ----------

@@ -19,6 +19,7 @@ pub mod rate_restore;
 pub mod settings;
 pub mod state;
 pub mod tray_click;
+pub mod usage;
 pub mod weblook;
 pub mod writer;
 

@@ -587,6 +587,12 @@ pub async fn app_about(app: AppHandle) -> about::About {
     about::about(&app)
 }
 
+/// "Memory 62 MB · CPU 1.3%" now, for "About" (the share since the last call).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn app_usage() -> Option<String> {
+    fxmp_app::usage::text()
+}
+
 /// Opens the project page on GitHub (the only URL besides the lookup sites).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn open_project_page(app: AppHandle) -> CmdResult<()> {
