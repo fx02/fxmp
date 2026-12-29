@@ -328,6 +328,8 @@
   "err.remove_default": "The main server cannot be removed; switch it off instead.",
   "err.remove_busy": "The scan did not stop, so the library was not removed. Try again.",
   "err.folder": "Cannot use that folder: {error}",
+  "err.music_permission": "fxmp needs the permission to read music on this device. Allow it in the system settings of the app.",
+  "err.folder_unsupported": "Only a folder on this device or its memory card can be used.",
   "libraries.title": "Libraries",
   "libraries.note": "Music from every library that is on plays together: genres, shuffle, artists and the playlist span them all. A file that is in two libraries shows up twice.",
   "libraries.main": "Main server",

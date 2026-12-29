@@ -2107,7 +2107,7 @@ function openLibraryForm(lib, type) {
   const main = Boolean(lib) && lib.id === 1;
   renderLibraryFormTitle();
   f.elements.name.value = lib ? lib.name : "";
-  f.elements.enabled.checked = lib ? lib.enabled : true;
+  f.elements.library_on.checked = lib ? lib.enabled : true;
   $("library-local").hidden = type !== "local";
   $("library-smb").hidden = type !== "smb" || main;
   $("library-main-note").hidden = !main;
@@ -2232,7 +2232,7 @@ async function onLibrarySave(e) {
     f.elements.path.focus();
     return;
   }
-  const values = { id: ed.id, name: f.elements.name.value, enabled: f.elements.enabled.checked };
+  const values = { id: ed.id, name: f.elements.name.value, enabled: f.elements.library_on.checked };
   // The main server's servers are the form's above: only its name and switch change here.
   const library = main
     ? { id: 1, name: values.name.trim(), enabled: values.enabled, source: ed.saved.source }
@@ -2693,6 +2693,11 @@ async function init() {
     renderSettings(settings);
   }
   await loadLibraries();
+  if (MOBILE && settings && settings.libraries.some((l) => l.enabled && l.source.type === "local")) {
+    run("music_permission").then((granted) => {
+      if (granted === false) toast(t("err.music_permission"));
+    });
+  }
   // A tab the user already picked while starting up stays.
   if (!state.tab) showTab(state.configured ? (MOBILE ? "home" : "genres") : "settings");
 

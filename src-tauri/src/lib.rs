@@ -133,6 +133,7 @@ pub fn run() {
             commands::remove_library,
             commands::test_folder,
             commands::pick_folder,
+            commands::music_permission,
             commands::test_connection,
             commands::get_connection_status,
             commands::retry_connection,

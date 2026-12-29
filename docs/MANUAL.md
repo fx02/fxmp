@@ -42,11 +42,17 @@ Run `fxmp_<version>_x64-setup.exe` (or the `.msi`), or unpack
 `fxmp_<version>_android.apk` runs on 64-bit and 32-bit ARM phones. Copy it to
 the phone, open it and allow the install from that source. It does what the
 desktop app does with SMB libraries; what only a desktop has is left out (tray,
-mini player, start at login, microphone, output device, local folders).
+mini player, start at login, microphone, output device).
 The phone shows the player alone, over the whole screen; the gear next to the
 player buttons opens the other views (Genres, Playlist, Artists, Visualization,
 Unreadable, Settings, About), and the phone's Back button returns to the player.
 
+- **Music on the phone:** Settings → Libraries → Add local folder… asks for the
+  permission to read music, then for a folder in the phone's storage or on its
+  memory card. A folder of a cloud service cannot be used, and Android does not
+  show other apps the files in a folder with a `.nomedia` file. New songs show up
+  with Refresh library. If Android takes the permission back (it does so for an
+  app not used for months), fxmp asks again at the next start.
 - **Playing with the screen off:** a notification with previous / play-pause /
   next stays while music plays; it keeps the phone and its Wi-Fi awake for the
   music. On Android 13+ allow notifications when asked, or the controls do not
@@ -237,8 +243,6 @@ server's address), an **On** switch and (except the main one) **Remove**:
 - An exported playlist (`.m3u8`) lists each track's path relative to its own
   library's root, so a playlist mixing libraries only resolves for the tracks
   of the library whose folder it is saved in.
-- Android is a separate project; the core library's local-folder source
-  (`LocalSource` in `fxmp-core`) is what it will use to read music on the device.
 
 ## Usage
 

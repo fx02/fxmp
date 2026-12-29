@@ -336,6 +336,8 @@
   "err.remove_default": "Glavni server ne može se ukloniti; možeš ga isključiti.",
   "err.remove_busy": "Skeniranje se nije zaustavilo pa izvor nije uklonjen. Pokušaj ponovno.",
   "err.folder": "Ta mapa se ne može koristiti: {error}",
+  "err.music_permission": "fxmp treba dozvolu za čitanje glazbe na ovom uređaju. Dopusti je u postavkama aplikacije u sustavu.",
+  "err.folder_unsupported": "Može se koristiti samo mapa na ovom uređaju ili njegovoj memorijskoj kartici.",
   "libraries.title": "Izvori glazbe",
   "libraries.note": "Glazba iz svih uključenih izvora svira zajedno: žanrovi, shuffle, izvođači i playlista obuhvaćaju sve. Datoteka koja je u dva izvora pojavljuje se dvaput.",
   "libraries.main": "Glavni server",

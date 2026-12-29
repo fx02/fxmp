@@ -423,14 +423,25 @@ pub async fn start_scan(app: AppHandle) -> CmdResult<()> {
     run(app, |_, st| api::start_scan(st)).await
 }
 
+/// Android: whether music on the phone can be read (asks for the permission if not).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn music_permission(app: AppHandle) -> CmdResult<bool> {
+    #[cfg(mobile)]
+    return run(app, |app, _| crate::mobile::native::music_permission(app)).await;
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        Ok(true)
+    }
+}
+
 /// "Choose folder…": the system's folder picker; `None` when cancelled.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn pick_folder(app: AppHandle, start: Option<String>) -> CmdResult<Option<String>> {
-    // Android has no folder picker: the folder is typed in.
     #[cfg(mobile)]
     {
-        let _ = (app, start);
-        Ok(None)
+        let _ = start;
+        run(app, |app, _| crate::mobile::native::pick_folder(app)).await
     }
     #[cfg(desktop)]
     {

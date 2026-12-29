@@ -8,6 +8,7 @@ shuffled by genre. For macOS and Windows, with a test build for Android.
 ## What's new in 0.2.1
 
 - **Find a song**: one search for artists and songs in the whole library.
+- **Music on the phone** (Android): plays from the phone's own folders too.
 - **Call quality note**: says when a headset plays at phone quality.
 
 ## New in 0.2.0

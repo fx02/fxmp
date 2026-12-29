@@ -7,7 +7,6 @@ What the owner asked for that is not done yet. The order is not a priority.
 - **Lower memory use** on Windows and Android: a native UI instead of the
   WebView, as on macOS since 0.2.0.
 - **A web version** hosted on Debian.
-- **Android:** local folders on the phone.
 
 ## Planned: Linux (Fedora, Arch, Debian, RHEL)
 
@@ -46,6 +45,7 @@ Tauri builds for iOS; the Android work (`src/mobile`) is the model.
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Music on the phone** (2026-12-30, 0.2.1, Android): Settings → Libraries → Add local folder… asks for the permission to read music and for a folder in the phone's storage or on its memory card; the permission is asked for again if Android took it back.
 - **Find a song** (2026-12-29, 0.2.1): the search in Artists also finds songs in the whole library, by the words of the title and the artist, without regard to accents or case (about 40 ms for 60,000 songs). They are listed below the artists, at most 100, and play or go into the playlist like any track.
 - **"Call quality" note** (2026-12-29, 0.2.1): while the output device runs below 32 kHz (a headset a call app uses, or left that way) the player says so, naming the device and the rate; the tooltip says what to do.
 - **SQLite updated** (2026-12-29, 0.2.1): 0.2.0 carried a version with a known vulnerability (RUSTSEC-2026-0459).

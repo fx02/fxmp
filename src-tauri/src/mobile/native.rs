@@ -122,6 +122,44 @@ pub fn immersive(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
 }
 
 #[derive(Deserialize)]
+struct Picked {
+    path: Option<String>,
+}
+
+/// The system's folder picker, after asking for the permission to read music;
+/// `None` when cancelled. Blocks until the user answered.
+pub fn pick_folder(app: &tauri::AppHandle) -> Result<Option<String>, String> {
+    use crate::i18n::t;
+    app.state::<Native>()
+        .0
+        .run_mobile_plugin::<Picked>("pickFolder", ())
+        .map(|p| p.path)
+        .map_err(|e| {
+            let text = e.to_string();
+            log::warn!("no folder picked: {text}");
+            if text.contains("denied") {
+                t("err.music_permission")
+            } else {
+                t("err.folder_unsupported")
+            }
+        })
+}
+
+#[derive(Deserialize)]
+struct Granted {
+    granted: bool,
+}
+
+/// Whether music on the device can be read, after asking for the permission if needed.
+pub fn music_permission(app: &tauri::AppHandle) -> Result<bool, String> {
+    app.state::<Native>()
+        .0
+        .run_mobile_plugin::<Granted>("musicPermission", ())
+        .map(|p| p.granted)
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Deserialize)]
 struct Decrypted {
     text: String,
 }
