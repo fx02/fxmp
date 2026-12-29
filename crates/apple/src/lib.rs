@@ -737,6 +737,16 @@ impl FxmpCore {
         guard(|| to_json(&self.app.album_tracks(artist, album).map_err(failed)?))
     }
 
+    /// The songs of the whole library that match `text` (JSON `SongMatches`).
+    pub fn search_songs(&self, text: String) -> Res<String> {
+        guard(|| to_json(&self.app.search_songs(&text).map_err(failed)?))
+    }
+
+    /// The output device at a call's sample rate (JSON `CallQuality`, or `null`).
+    pub fn call_quality(&self) -> Res<String> {
+        guard(|| to_json(&self.app.call_quality().map_err(failed)?))
+    }
+
     /// The display names of all known genres: the choices for "Merge into…".
     pub fn known_genres(&self) -> Res<Vec<String>> {
         guard(|| Ok(self.app.known_genres()))

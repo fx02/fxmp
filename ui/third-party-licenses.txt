@@ -7,7 +7,6 @@ addchain 0.2.1 (MIT OR Apache-2.0)
 aead 0.6.1 (MIT OR Apache-2.0)
 aes 0.9.3 (MIT OR Apache-2.0)
 aes-gcm 0.11.1 (Apache-2.0 OR MIT)
-ahash 0.8.12 (MIT OR Apache-2.0)
 AndroidX, Material Components and Kotlin libraries (Apache-2.0; Android)
 arrayvec 0.7.8 (MIT OR Apache-2.0)
 async-recursion 1.2.0 (MIT OR Apache-2.0)
@@ -72,9 +71,8 @@ ghash 0.6.0 (Apache-2.0 OR MIT)
 glob 0.3.4 (MIT OR Apache-2.0)
 group 0.14.0 (MIT/Apache-2.0)
 hashbrown 0.12.3 (MIT OR Apache-2.0)
-hashbrown 0.14.5 (MIT OR Apache-2.0)
 hashbrown 0.17.1 (MIT OR Apache-2.0)
-hashlink 0.9.1 (MIT OR Apache-2.0)
+hashlink 0.12.3 (MIT OR Apache-2.0)
 heck 0.5.0 (MIT OR Apache-2.0)
 hkdf 0.13.0 (MIT OR Apache-2.0)
 hmac 0.13.0 (MIT OR Apache-2.0)
@@ -167,10 +165,13 @@ tray-icon 0.25.1 (MIT OR Apache-2.0)
 unicode-segmentation 1.13.3 (MIT OR Apache-2.0)
 universal-hash 0.6.1 (MIT OR Apache-2.0)
 url 2.5.9 (MIT OR Apache-2.0)
+utf16_iter 1.1.0 (Apache-2.0 OR MIT)
 utf8_iter 1.0.4 (Apache-2.0 OR MIT)
+utf_types 1.0.0 (Apache-2.0 OR MIT)
 uuid 1.29.0 (Apache-2.0 OR MIT)
 web_atoms 0.2.6 (MIT OR Apache-2.0)
 window-vibrancy 0.8.1 (Apache-2.0 OR MIT)
+write16 1.0.0 (Apache-2.0 OR MIT)
 wry 0.57.1 (Apache-2.0 OR MIT)
 zeroize 1.9.1 (Apache-2.0 OR MIT)
 zeroize_derive 1.5.0 (Apache-2.0 OR MIT)
@@ -794,36 +795,6 @@ zeroize_derive 1.5.0 (Apache-2.0 OR MIT)
 ==============================================================================
 
 Copyright (c) 2019-2026 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-==============================================================================
-ahash 0.8.12 (MIT OR Apache-2.0)
-==============================================================================
-
-Copyright (c) 2018 Tom Kaitchuck
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -5492,7 +5463,10 @@ DEALINGS IN THE SOFTWARE.
 ==============================================================================
 encoding_rs 0.8.42 ((Apache-2.0 OR MIT) AND BSD-3-Clause)
 multiversion_no_op 1.0.0 (Apache-2.0 OR MIT)
+utf16_iter 1.1.0 (Apache-2.0 OR MIT)
 utf8_iter 1.0.4 (Apache-2.0 OR MIT)
+utf_types 1.0.0 (Apache-2.0 OR MIT)
+write16 1.0.0 (Apache-2.0 OR MIT)
 ==============================================================================
 
 Copyright Mozilla Foundation
@@ -6474,7 +6448,6 @@ DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 hashbrown 0.12.3 (MIT OR Apache-2.0)
-hashbrown 0.14.5 (MIT OR Apache-2.0)
 hashbrown 0.17.1 (MIT OR Apache-2.0)
 ==============================================================================
 
@@ -6505,7 +6478,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-hashlink 0.9.1 (MIT OR Apache-2.0)
+hashlink 0.12.3 (MIT OR Apache-2.0)
 ==============================================================================
 
 This work is derived in part from the `linked-hash-map` crate, Copyright (c)
@@ -8113,11 +8086,11 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-libsqlite3-sys 0.28.0 (MIT)
-rusqlite 0.31.0 (MIT)
+libsqlite3-sys 0.41.0 (MIT)
+rusqlite 0.44.0 (MIT)
 ==============================================================================
 
-Copyright (c) 2014-2021 The rusqlite developers
+Copyright (c) 2014 The rusqlite developers
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -14104,16 +14077,13 @@ windows-numerics 0.3.1 (MIT OR Apache-2.0)
 windows-registry 0.6.1 (MIT OR Apache-2.0)
 windows-result 0.4.1 (MIT OR Apache-2.0)
 windows-strings 0.5.1 (MIT OR Apache-2.0)
-windows-sys 0.52.0 (MIT OR Apache-2.0)
 windows-sys 0.60.2 (MIT OR Apache-2.0)
 windows-sys 0.61.2 (MIT OR Apache-2.0)
 windows-targets 0.42.2 (MIT OR Apache-2.0)
-windows-targets 0.52.6 (MIT OR Apache-2.0)
 windows-targets 0.53.5 (MIT OR Apache-2.0)
 windows-threading 0.2.1 (MIT OR Apache-2.0)
 windows-version 0.1.7 (MIT OR Apache-2.0)
 windows_x86_64_msvc 0.42.2 (MIT OR Apache-2.0)
-windows_x86_64_msvc 0.52.6 (MIT OR Apache-2.0)
 windows_x86_64_msvc 0.53.1 (MIT OR Apache-2.0)
 ==============================================================================
 
@@ -14332,16 +14302,13 @@ windows-numerics 0.3.1 (MIT OR Apache-2.0)
 windows-registry 0.6.1 (MIT OR Apache-2.0)
 windows-result 0.4.1 (MIT OR Apache-2.0)
 windows-strings 0.5.1 (MIT OR Apache-2.0)
-windows-sys 0.52.0 (MIT OR Apache-2.0)
 windows-sys 0.60.2 (MIT OR Apache-2.0)
 windows-sys 0.61.2 (MIT OR Apache-2.0)
 windows-targets 0.42.2 (MIT OR Apache-2.0)
-windows-targets 0.52.6 (MIT OR Apache-2.0)
 windows-targets 0.53.5 (MIT OR Apache-2.0)
 windows-threading 0.2.1 (MIT OR Apache-2.0)
 windows-version 0.1.7 (MIT OR Apache-2.0)
 windows_x86_64_msvc 0.42.2 (MIT OR Apache-2.0)
-windows_x86_64_msvc 0.52.6 (MIT OR Apache-2.0)
 windows_x86_64_msvc 0.53.1 (MIT OR Apache-2.0)
 ==============================================================================
 

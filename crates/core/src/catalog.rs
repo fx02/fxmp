@@ -1188,6 +1188,43 @@ impl Catalog {
         Ok(ids)
     }
 
+    /// The playable songs whose title and artist hold the words of `text` (see
+    /// [`song_matches`](crate::search::song_matches)): the first `limit`, titles that
+    /// start with it first, and how many there are. A song without a title goes by
+    /// its file name.
+    pub fn search_songs(&self, text: &str, limit: usize) -> Result<(Vec<TrackId>, usize)> {
+        use crate::search::{fold, song_matches};
+
+        let query = fold(text);
+        let words: Vec<&str> = query.split_whitespace().collect();
+        if words.is_empty() {
+            return Ok((Vec::new(), 0));
+        }
+        let (cond, args) = filter_sql(&TrackFilter::default());
+        let mut found = Vec::new();
+        let mut st = self.conn.prepare_cached(&format!(
+            "SELECT t.id, COALESCE(t.artist, ''), COALESCE(t.title, ''), t.rel_path
+             FROM tracks t WHERE {cond}"
+        ))?;
+        let mut rows = st.query(params_from_iter(args))?;
+        while let Some(r) = rows.next()? {
+            let artist = fold(&r.get::<_, String>(1)?);
+            let mut title = fold(&r.get::<_, String>(2)?);
+            if title.is_empty() {
+                let path: String = r.get(3)?;
+                let name = path.rsplit('/').next().unwrap_or(&path);
+                title = fold(name.rsplit_once('.').map_or(name, |(stem, _)| stem));
+            }
+            if song_matches(&words, &artist, &title) {
+                found.push((!title.starts_with(&query), title, artist, r.get(0)?));
+            }
+        }
+        let total = found.len();
+        found.sort_unstable();
+        found.truncate(limit);
+        Ok((found.into_iter().map(|f| f.3).collect(), total))
+    }
+
     /// The years of the playable tracks in any of the genres (empty = all), with
     /// their track counts, oldest first. Tracks without a year are not counted.
     pub fn years(&self, genre_keys: &[String]) -> Result<Vec<YearCount>> {
@@ -1765,6 +1802,35 @@ mod tests {
             .into_iter()
             .find(|g| g.key == key)
             .map(|g| g.count)
+    }
+
+    #[test]
+    fn songs_are_found_by_title_artist_and_file_name() {
+        let c = Catalog::open_in_memory().unwrap();
+        let song = |path: &str, artist: &str, title: &str| {
+            let meta = TrackMeta {
+                artist: Some(artist.into()),
+                title: (!title.is_empty()).then(|| title.into()),
+                ..Default::default()
+            };
+            c.upsert_track(DEFAULT_LIBRARY, path, 10, 100, &meta)
+                .unwrap()
+        };
+        let ga = song("a.mp3", "Queen", "Radio Ga Ga");
+        let video = song("b.mp3", "Buggles", "Video Killed the Radio Star");
+        let nameless = song("x/Đurđevdan (radio).mp3", "", "");
+        let banned = song("c.mp3", "Queen", "Radio");
+        c.set_banned(banned, true).unwrap();
+
+        // Titles that start with the text come first.
+        let (ids, total) = c.search_songs("radio", 10).unwrap();
+        assert_eq!((ids, total), (vec![ga, nameless, video], 3));
+        assert_eq!(c.search_songs("radio", 1).unwrap(), (vec![ga], 3));
+        assert_eq!(c.search_songs("RADIO queen", 10).unwrap(), (vec![ga], 1));
+        assert_eq!(c.search_songs("djurdj", 10).unwrap().1, 0);
+        assert_eq!(c.search_songs("durdev", 10).unwrap().0, [nameless]);
+        assert_eq!(c.search_songs("queen", 10).unwrap().1, 0, "an artist");
+        assert_eq!(c.search_songs("  ", 10).unwrap().1, 0);
     }
 
     #[test]
@@ -3114,10 +3180,7 @@ mod tests {
         let d2 = t.elapsed();
         // Far above the usual time: a CI runner was seen to need 570 ms.
         assert!(d1 < Duration::from_secs(2), "genres() took {d1:?}");
-        assert!(
-            d2 < Duration::from_secs(2),
-            "playable_tracks took {d2:?}"
-        );
+        assert!(d2 < Duration::from_secs(2), "playable_tracks took {d2:?}");
     }
 
     #[test]

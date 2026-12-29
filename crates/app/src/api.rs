@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use fxmp_core::audio::output::list_output_devices;
 use fxmp_core::audio::player::Command;
+use fxmp_core::catalog::TrackRow;
 use fxmp_core::genre::known_genre;
 use fxmp_core::source::Which;
 use fxmp_core::{LibraryId, TrackId, DEFAULT_LIBRARY};
@@ -24,8 +25,8 @@ use crate::lookup;
 use crate::playlist::{self, PlaylistFacets, PlaylistPage, PreviousAction, QueueFilter, Selection};
 use crate::settings::{Library, LibrarySource, ServerConfig, Settings, SettingsStore};
 use crate::state::{
-    self, apply_player_settings, lock, AppState, Engine, NowPlaying, PositionPayload, Press,
-    ResumeGate, ScanStatus,
+    self, apply_player_settings, lock, AppState, CallQuality, Engine, NowPlaying, PositionPayload,
+    Press, ResumeGate, ScanStatus,
 };
 
 /// A result whose error is a message for the user, in the app's language.
@@ -774,6 +775,16 @@ pub struct AlbumTrack {
     pub duration_ms: Option<u64>,
 }
 
+/// At most this many songs are listed for a search.
+const SONG_LIMIT: usize = 100;
+
+/// The first songs that match a search, and how many there are.
+#[derive(Debug, Clone, Serialize)]
+pub struct SongMatches {
+    pub songs: Vec<AlbumTrack>,
+    pub total: usize,
+}
+
 /// A lookup site for the window's menus: its id and name.
 #[derive(Debug, Clone, Serialize)]
 pub struct LookupServiceInfo {
@@ -1041,6 +1052,11 @@ pub fn get_position(st: &AppState) -> CmdResult<Option<PositionPayload>> {
     Ok(lock(&st.position).clone())
 }
 
+/// The output device at a call's sample rate, if it is.
+pub fn get_call_quality(st: &AppState) -> CmdResult<Option<CallQuality>> {
+    Ok(lock(&st.call_quality).clone())
+}
+
 /// Rows `offset..offset + limit` (at most 500) of the playlist, or of what
 /// `filter` leaves of it.
 pub fn get_playlist(
@@ -1216,17 +1232,29 @@ pub fn list_album_tracks(
     let q = lock(&st.query);
     let ids = q.album_tracks(&artist, &album).map_err(db_err)?;
     let rows = q.tracks_by_ids(&ids).map_err(db_err)?;
-    Ok(rows
-        .into_iter()
-        .map(|r| AlbumTrack {
-            id: r.id,
-            track_no: r.meta.track_no,
-            artist: r.meta.artist.clone().unwrap_or_default(),
-            title: playlist::track_title(&r),
-            year: r.meta.year,
-            duration_ms: r.meta.duration_ms,
-        })
-        .collect())
+    Ok(rows.into_iter().map(album_track).collect())
+}
+
+fn album_track(r: TrackRow) -> AlbumTrack {
+    AlbumTrack {
+        id: r.id,
+        track_no: r.meta.track_no,
+        title: playlist::track_title(&r),
+        artist: r.meta.artist.unwrap_or_default(),
+        year: r.meta.year,
+        duration_ms: r.meta.duration_ms,
+    }
+}
+
+/// The songs of the whole library that match `text`, at most [`SONG_LIMIT`].
+pub fn search_songs(st: &AppState, text: &str) -> CmdResult<SongMatches> {
+    let q = lock(&st.query);
+    let (ids, total) = q.search_songs(text, SONG_LIMIT).map_err(db_err)?;
+    let songs = q.tracks_by_ids(&ids).map_err(db_err)?;
+    Ok(SongMatches {
+        songs: songs.into_iter().map(album_track).collect(),
+        total,
+    })
 }
 
 /// "Default lookup service".

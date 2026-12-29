@@ -651,12 +651,16 @@ fn device_error_falls_back_to_default() {
     });
     h.player.send(Command::SetDevice(Some("Fake USB".into())));
     h.play(vec![tone(1, 500)]);
-    h.wait("first device", 5, |e| {
-        *e == Event::DeviceChanged("Fake USB".into())
-    });
-    h.wait("fallback", 5, |e| {
-        *e == Event::DeviceChanged("Fake default".into())
-    });
+    h.wait(
+        "first device",
+        5,
+        |e| matches!(e, Event::DeviceChanged(name, _) if name == "Fake USB"),
+    );
+    h.wait(
+        "fallback",
+        5,
+        |e| matches!(e, Event::DeviceChanged(name, _) if name == "Fake default"),
+    );
     h.wait("idle", 30, |e| *e == Event::Idle);
     assert_eq!(
         *h.opened.lock().unwrap(),
@@ -677,17 +681,23 @@ fn picking_the_open_device_again_keeps_it_but_recovers_after_a_fallback() {
     let usb = || Some("Fake USB".to_string());
     h.player.send(Command::SetDevice(usb()));
     h.play(vec![tone(1, 500)]);
-    h.wait("first device", 5, |e| {
-        *e == Event::DeviceChanged("Fake USB".into())
-    });
-    h.wait("fallback", 5, |e| {
-        *e == Event::DeviceChanged("Fake default".into())
-    });
+    h.wait(
+        "first device",
+        5,
+        |e| matches!(e, Event::DeviceChanged(name, _) if name == "Fake USB"),
+    );
+    h.wait(
+        "fallback",
+        5,
+        |e| matches!(e, Event::DeviceChanged(name, _) if name == "Fake default"),
+    );
     // Re-plugged and picked again (it is still the saved device): back on it.
     h.player.send(Command::SetDevice(usb()));
-    h.wait("back on the device", 5, |e| {
-        *e == Event::DeviceChanged("Fake USB".into())
-    });
+    h.wait(
+        "back on the device",
+        5,
+        |e| matches!(e, Event::DeviceChanged(name, _) if name == "Fake USB"),
+    );
     assert_eq!(*h.opened.lock().unwrap(), [usb(), None, usb()]);
     // Picked again while open on it: no reopen, so no dropout.
     h.player.send(Command::SetDevice(usb()));
@@ -707,12 +717,16 @@ fn a_rate_change_reopens_the_chosen_device_at_the_new_rate() {
     let usb = || Some("Fake USB".to_string());
     h.player.send(Command::SetDevice(usb()));
     h.play(vec![tone(1, 500)]);
-    h.wait("first open", 5, |e| {
-        *e == Event::DeviceChanged("Fake USB".into())
-    });
-    h.wait("reopened", 5, |e| {
-        *e == Event::DeviceChanged("Fake USB".into())
-    });
+    h.wait(
+        "first open",
+        5,
+        |e| matches!(e, Event::DeviceChanged(name, _) if name == "Fake USB"),
+    );
+    h.wait(
+        "reopened",
+        5,
+        |e| matches!(e, Event::DeviceChanged(name, _) if name == "Fake USB"),
+    );
     h.wait("idle", 30, |e| *e == Event::Idle);
     // The same device, not a fallback to the default one.
     assert_eq!(*h.opened.lock().unwrap(), [usb(), usb()]);
@@ -728,9 +742,11 @@ fn rate_change_resumes_track_at_new_rate() {
         ..Default::default()
     });
     h.play(vec![tone(1, 500)]);
-    h.wait("fallback", 10, |e| {
-        *e == Event::DeviceChanged("Fake default".into())
-    });
+    h.wait(
+        "fallback",
+        10,
+        |e| matches!(e, Event::DeviceChanged(name, _) if name == "Fake default"),
+    );
     h.wait("idle", 30, |e| *e == Event::Idle);
     assert_eq!(h.started(), [1]);
     assert_eq!(h.calls(), [Call::Played(1, None)]);

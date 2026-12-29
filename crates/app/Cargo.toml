@@ -1,6 +1,6 @@
 [package]
 name = "fxmp-app"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "MIT"
 
@@ -20,7 +20,7 @@ tokio = { version = "1", features = ["sync"] }
 # Lookup URLs are checked as a browser parses them.
 url = "2"
 # The Tauri app's web view look (weblook.rs); the catalog's SQLite, already in the tree.
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 # Memory and processor time (usage.rs); already in the tree.
 [target.'cfg(unix)'.dependencies]

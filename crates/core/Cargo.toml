@@ -1,14 +1,16 @@
 [package]
 name = "fxmp-core"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "MIT"
 
 [dependencies]
 lofty = "0.25.4"
+# Letters without their accents (search.rs); already in the tree through url.
+icu_normalizer = "2"
 rand = "0.8"
 thiserror = "1"
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 log = "0.4"
 # Async mode on a private tokio runtime; see docs/DEVELOPMENT.md "SMB client".
 smb = { version = "=0.12.1", default-features = false, features = ["async", "sign", "encrypt", "compress"] }

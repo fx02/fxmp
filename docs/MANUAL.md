@@ -297,7 +297,10 @@ server's address), an **On** switch and (except the main one) **Remove**:
   - The playlist, the current track and where it stopped survive a restart: the
     app starts paused there, and Play continues from that spot. Settings →
     "Resume playing automatically on start" starts playing instead.
-- **Artists** tab: search for an artist, click it to list the albums (with the
+- **Artists** tab: search for an artist or a song. Songs are found in the whole
+  library by the words of the title, also together with the artist's name
+  ("queen radio" finds Radio Ga Ga); accents and case do not matter. They are listed below the artists, at most 100, with the
+  same menu as any track. Click an artist to list the albums (with the
   year of their earliest track), click an album to play it in order. ▾ on an
   album lists its tracks; + on an album (or right-click) adds it to the
   playlist ("Play next" or "Add to end"); right-click or click a track for the
@@ -377,7 +380,8 @@ server's address), an **On** switch and (except the main one) **Remove**:
   pair plays), "Restore the headset's sample rate after calls" (macOS, on by
   default: a call app such as Teams can leave a headset at 8 or 16 kHz after a
   call, so music sounds like a phone line; once no app records any more, fxmp
-  sets the device back to the rate it had, else 48 kHz, and plays at it),
+  sets the device back to the rate it had, else 48 kHz, and plays at it; while
+  the output device is below 32 kHz the player says so, on every platform),
   "Resume playing automatically on start" (off by
   default, so a start at login does not start music unasked) and "Default
   lookup service".

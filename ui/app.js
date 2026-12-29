@@ -95,6 +95,9 @@ const state = {
   selected: new Set(),
   artists: null,
   artistsStale: true,
+  // The songs that match the search: `{ query, songs, total }`.
+  songs: null,
+  callQuality: null,
   scanning: false,
   rescanIfCancelled: false,
   // Last connection-status payload and scan texts, re-worded on a language change.
@@ -1011,6 +1014,13 @@ function renderStatus(payload, checking = false) {
   if (state.libraries.length) renderLibraries();
 }
 
+/** The output device runs at a call's sample rate (null: it does not). */
+function renderCallQuality(quality) {
+  state.callQuality = quality;
+  $("call-quality").hidden = !quality;
+  $("call-quality").textContent = quality ? t("audio.call_quality", quality) : "";
+}
+
 // ---------- connection problems ----------
 
 /** The problem last shown on its own: not shown again until it changes. */
@@ -1370,6 +1380,7 @@ async function loadArtists() {
     state.expanded = keepExpanded(state.expanded, artists);
     keepAnchor(renderArtists);
   }
+  searchSongs();
   // The library changed: open artists and albums may have more (or fewer) rows.
   for (const li of document.querySelectorAll("#artist-list > li.artist.open")) refreshAlbums(li);
 }
@@ -1396,17 +1407,36 @@ function renderArtists(reuse = true) {
     const albums = open && state.albumCache.get(name);
     if (albums) frag.append(drawn.get(name) || albumsWrap(name, albums));
   }
+  const { songs, total: songTotal } = state.songs || { songs: [], total: 0 };
+  if (songs.length) {
+    const heading =
+      songTotal > songs.length ? t("artists.songs_truncated", { shown: songs.length, total: songTotal }) : t("artists.songs");
+    frag.append(
+      el("li", { className: "group-head", textContent: heading }),
+      el("li", { className: "tracks-wrap" }, el("ul", { className: "album-tracks songs" }, ...songs.map((s) => trackRow({ ...s, track_no: null }, "")))),
+    );
+  }
   $("artist-list").replaceChildren(frag);
   const note = $("artist-note");
   if (!all.length) note.textContent = t("artists.none");
-  else if (!total) note.textContent = t("artists.no_match");
+  else if (!total && !songs.length) note.textContent = t("artists.no_match");
   else if (truncated)
     note.textContent = t("artists.truncated", { shown: items.length, total });
-  note.hidden = Boolean(total) && !truncated;
+  note.hidden = Boolean(total || songs.length) && !truncated;
   // Open artists whose albums are not loaded yet.
   for (const li of document.querySelectorAll("#artist-list > li.artist.open")) {
     if (!state.albumCache.has(li.dataset.artist)) refreshAlbums(li);
   }
+}
+
+/** Finds the songs for the search text (two letters or more) and shows them. */
+async function searchSongs() {
+  const text = $("artist-filter").value.trim();
+  const found = text.length < 2 ? null : await run("search_songs", { text });
+  // Typed on meanwhile, or nothing new.
+  if (text !== $("artist-filter").value.trim() || rowKey(found || null) === rowKey(state.songs)) return;
+  state.songs = found || null;
+  keepAnchor(renderArtists);
 }
 
 /** An artist's albums; `tracks` (album name -> drawn tracks) are reused. */
@@ -1751,6 +1781,7 @@ async function onClear() {
   state.selected.clear();
   state.artists = null;
   state.artistsStale = true;
+  state.songs = null;
   state.albumCache.clear();
   state.trackCache.clear();
   state.unreadable = null;
@@ -2325,6 +2356,7 @@ function rerender() {
   if (visual) visual.texts();
   renderNowPlaying(state.nowPlaying);
   renderStatus(state.status, state.statusChecking);
+  renderCallQuality(state.callQuality);
   renderGenres();
   if (state.artists) keepAnchor(() => renderArtists(false));
   renderUnreadableTab();
@@ -2493,7 +2525,11 @@ function wire() {
   $("pl-export").addEventListener("click", onExport);
 
   // Artists
-  $("artist-filter").addEventListener("input", debounce(renderArtists, 120));
+  const search = debounce(() => {
+    renderArtists();
+    searchSongs();
+  }, 120);
+  $("artist-filter").addEventListener("input", search);
   $("artist-list").addEventListener("click", onArtistClick);
   $("artist-list").addEventListener("contextmenu", onArtistMenu);
 
@@ -2644,6 +2680,7 @@ async function init() {
     listen("track-skipped", (e) => console.info("skipped:", e.payload)),
     listen("unreadable-changed", () => refreshUnreadable()),
     listen("position", (e) => onPosition(e.payload)),
+    listen("call-quality", (e) => renderCallQuality(e.payload)),
     listen("mic-ask", (e) => ($("mic-bar").hidden = !e.payload)),
     listen("playlist-changed", () => onPlaylistChanged()),
     listen("audio-changed", (e) => onAudioChanged(e.payload)),
@@ -2659,13 +2696,15 @@ async function init() {
   // A tab the user already picked while starting up stays.
   if (!state.tab) showTab(state.configured ? (MOBILE ? "home" : "genres") : "settings");
 
-  const [status, scan, np, position] = await Promise.all([
+  const [status, scan, np, position, quality] = await Promise.all([
     run("get_connection_status"),
     run("get_scan_status"),
     run("now_playing"),
     run("get_position"),
+    run("get_call_quality"),
   ]);
   renderStatus(status || null);
+  renderCallQuality(quality || null);
   state.position = position || null;
   renderNowPlaying(np || null);
   if (scan && scan.scanning) renderScanProgress(scan.progress);

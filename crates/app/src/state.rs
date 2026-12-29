@@ -73,6 +73,22 @@ pub struct PositionPayload {
     pub duration_ms: Option<u64>,
 }
 
+/// The output device runs at a call's sample rate, so music sounds like a phone
+/// call: sent as `call-quality` (`null` once it does not any more).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CallQuality {
+    pub device: String,
+    /// "16", "11.025"
+    pub khz: String,
+}
+
+fn call_quality(device: &str, rate: u32) -> Option<CallQuality> {
+    crate::rate_restore::is_call_rate(rate).then(|| CallQuality {
+        device: device.to_owned(),
+        khz: (f64::from(rate) / 1000.0).to_string(),
+    })
+}
+
 /// A library as the scan reports it (the UI names a blank one).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct LibraryRef {
@@ -173,6 +189,7 @@ pub struct AppState {
     pub paused: AtomicBool,
     /// The last reported position.
     pub position: Mutex<Option<PositionPayload>>,
+    pub call_quality: Mutex<Option<CallQuality>>,
     /// The playlist, shared with the providers the player pulls from.
     pub playlist: SharedPlaylist,
     save_playlist: Mutex<Sender<()>>,
@@ -347,6 +364,7 @@ impl AppState {
             now_playing: Mutex::new(None),
             paused: AtomicBool::new(false),
             position: Mutex::new(None),
+            call_quality: Mutex::new(None),
             playlist: Arc::new(Mutex::new(saved_playlist)),
             save_playlist: Mutex::new(save_tx),
             playlist_saved_at: Mutex::new(Instant::now()),
@@ -935,8 +953,18 @@ fn on_player_event(st: &AppState, ev: Event) {
             };
             emit_now_playing(st, &np);
         }
-        Event::DeviceChanged(name) => {
+        Event::DeviceChanged(name, rate) => {
             log::info!("output device: {name}");
+            let quality = call_quality(&name, rate);
+            let changed = {
+                let mut known = lock(&st.call_quality);
+                let changed = *known != quality;
+                known.clone_from(&quality);
+                changed
+            };
+            if changed {
+                st.emit("call-quality", quality);
+            }
             crate::rate_restore::device_opened(&name);
         }
         Event::Position {
@@ -1397,6 +1425,13 @@ pub fn remove_library(st: &AppState, id: LibraryId) -> Result<(), String> {
 mod tests {
     use super::*;
     use fxmp_core::catalog::TrackMeta;
+
+    #[test]
+    fn only_a_call_rate_is_reported() {
+        assert_eq!(call_quality("Speakers", 44_100), None);
+        let khz = |rate| call_quality("Headset", rate).unwrap().khz;
+        assert_eq!((khz(16_000), khz(11_025)), ("16".into(), "11.025".into()));
+    }
 
     #[test]
     fn now_playing_falls_back_to_file_name_and_lists_genres() {

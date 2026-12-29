@@ -142,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "playlist"?: window.selectTab(.playlist)
             case "playlist-genres"?: window.showPlaylistGenres()
             case "artists"?: window.selectTab(.artists)
+            case "artists-search"?: window.showArtists(search: environment["FXMP_NATIVE_SEARCH"] ?? "")
             case "artists-open"?: window.showArtistsOpened()
             case "playlist-all"?:
                 // Plays every genre (at the saved volume) to show a full playlist.

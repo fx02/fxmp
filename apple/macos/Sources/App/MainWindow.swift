@@ -188,6 +188,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         shown.popUp(positioning: nil, at: NSPoint(x: 40, y: 40), in: player)
     }
 
+    /// For screenshots: the Artists tab searching for `search`.
+    func showArtists(search: String) {
+        selectTab(.artists)
+        (tabView?.selectedTabViewItem?.view as? ArtistsView)?.search(search)
+    }
+
     /// For screenshots: the Artists tab with its first artist and album open.
     func showArtistsOpened() {
         selectTab(.artists)

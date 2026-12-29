@@ -50,6 +50,8 @@ enum Topic {
     case look
     /// The "Microphone in use" question opened or closed.
     case mic
+    /// The output device went to a call's sample rate or back.
+    case callQuality
 }
 
 final class AppModel {
@@ -90,6 +92,7 @@ final class AppModel {
     private(set) var lookupServices: [LookupService] = []
     /// The "Microphone in use" question is open (the bar with Lower / Pause / Ignore).
     private(set) var micAsking = false
+    private(set) var callQuality: CallQuality?
 
     private struct Observer {
         weak var owner: AnyObject?
@@ -160,6 +163,7 @@ final class AppModel {
     func loadInitial() {
         run({ try $0.nowPlaying() }, done: { self.setNowPlaying($0) })
         run({ try $0.connectionStatus() }, done: { self.setStatus($0) })
+        run({ try $0.callQuality() }, done: { self.setCallQuality($0) })
         run({ try $0.scanStatus() }, done: { json in
             if let scan = JSON.optional(ScanStatus.self, json), scan.scanning {
                 self.scanning = true
@@ -550,6 +554,8 @@ final class AppModel {
         case "mic-ask":
             micAsking = json.trimmingCharacters(in: .whitespaces) == "true"
             changed(.mic)
+        case "call-quality":
+            setCallQuality(json)
         case "libraries-changed":
             reloadLibraries()
         case "audio-changed":
@@ -562,6 +568,11 @@ final class AppModel {
         default:
             break
         }
+    }
+
+    private func setCallQuality(_ json: String) {
+        callQuality = JSON.optional(CallQuality.self, json)
+        changed(.callQuality)
     }
 
     private func setNowPlaying(_ json: String) {

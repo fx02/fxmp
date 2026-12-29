@@ -164,6 +164,18 @@ struct AlbumTrack: Decodable, Equatable {
     let durationMs: UInt64?
 }
 
+/// The songs that match a search (`SongMatches`).
+struct SongMatches: Decodable, Equatable {
+    let songs: [AlbumTrack]
+    let total: Int
+}
+
+/// The output device at a call's sample rate (`CallQuality`).
+struct CallQuality: Decodable, Equatable {
+    let device: String
+    let khz: String
+}
+
 /// A row of the Unreadable list (`UnreadableRow`).
 struct UnreadableRow: Decodable, Equatable {
     let id: Int64

@@ -1,5 +1,5 @@
 // The artists: a searchable tree of artists, their albums and the albums'
-// tracks, read when opened. A double-click on an album or a track plays it (the
+// tracks, read when opened; a search also lists the songs that match. A double-click on an album or a track plays it (the
 // playlist goes on after the track); the context menu (or "Add to playlist…")
 // also adds an album or a track to the playlist ("Play next", "Add to end").
 
@@ -11,6 +11,8 @@ final class ArtistNode {
         case artist(String)
         case album(artist: String, album: Album)
         case track(artist: String, AlbumTrack)
+        /// A song the search found.
+        case song(AlbumTrack)
         /// "…" while loading, "No albums."
         case note(String)
     }
@@ -32,7 +34,7 @@ final class ArtistNode {
     var expandable: Bool {
         switch kind {
         case .artist, .album: return true
-        case .track, .note: return false
+        case .track, .song, .note: return false
         }
     }
 }
@@ -50,6 +52,10 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     private var shown: [ArtistNode] = []
     private var nodes: [String: ArtistNode] = [:]
     private var reloadWork: DispatchWorkItem?
+    /// The songs that match the search, below the artists.
+    private var songs: SongMatches?
+    private var songRows: [ArtistNode] = []
+    private var searchWork: DispatchWorkItem?
     /// For screenshots: open the first artist and its first album once they are read.
     var opensFirst = false
 
@@ -131,6 +137,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
                 self.nodes = self.nodes.filter { artists.contains($0.key) }
                 self.showArtists()
             }
+            self.searchSongs()
             // The library changed: open artists and albums may have more (or fewer) rows.
             for node in self.shown where self.outline.isItemExpanded(node) { self.loadChildren(of: node) }
             if self.opensFirst, let first = self.shown.first, !self.outline.isItemExpanded(first) {
@@ -147,14 +154,14 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             let node = ArtistNode(.artist(name))
             nodes[name] = node
             return node
-        }
+        } + songRows
         let open = shown.filter { outline.isItemExpanded($0) }
         outline.reloadData()
         for node in open { outline.expandItem(node) }
         reexpandAlbums(of: open)
         if all.isEmpty {
             noteLabel.stringValue = t("artists.none")
-        } else if total == 0 {
+        } else if total == 0 && songRows.isEmpty {
             noteLabel.stringValue = t("artists.no_match")
         } else if total > names.count {
             noteLabel.stringValue = t("artists.truncated", ["shown": names.count, "total": total])
@@ -163,6 +170,32 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         }
         noteLabel.isHidden = noteLabel.stringValue.isEmpty
         updateButtons()
+    }
+
+    /// Finds the songs for the search text (two letters or more) and shows them.
+    private func searchSongs() {
+        let text = searchText
+        guard text.count >= 2 else { return setSongs(nil) }
+        model.run({ try $0.searchSongs(text: text) }, done: { json in
+            // Typed on meanwhile: the next answer is the right one.
+            guard text == self.searchText else { return }
+            self.setSongs(try? JSON.decode(SongMatches.self, json))
+        })
+    }
+
+    private var searchText: String { searchField.stringValue.trimmingCharacters(in: .whitespaces) }
+
+    private func setSongs(_ found: SongMatches?) {
+        guard found != songs else { return }
+        songs = found
+        songRows = []
+        if let found = found, !found.songs.isEmpty {
+            let shown = found.songs.count
+            let heading = found.total > shown
+                ? t("artists.songs_truncated", ["shown": shown, "total": found.total]) : t("artists.songs")
+            songRows = [ArtistNode(.note(heading))] + found.songs.map { ArtistNode(.song($0)) }
+        }
+        showArtists()
     }
 
     /// Album rows that were open before a reload are opened again.
@@ -203,7 +236,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
                 let tracks = (try? JSON.decode([AlbumTrack].self, json)) ?? []
                 self.setChildren(tracks.map { ArtistNode(.track(artist: artist, $0)) }, of: node)
             })
-        case .track, .note:
+        case .track, .song, .note:
             break
         }
     }
@@ -276,6 +309,14 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             let view = UI.cell(outlineView, "name", Texts.albumTrackLabel(track, artist: artist))
             view.toolTip = Texts.trackLabel(artist: track.artist, title: track.title, year: track.year)
             return view
+        case let .song(track):
+            if isLength {
+                return UI.cell(outlineView, "length", track.durationMs.map { Texts.formatTime($0) } ?? "",
+                               color: .secondaryLabelColor, alignRight: true)
+            }
+            let view = UI.cell(outlineView, "name", Texts.trackLabel(artist: track.artist, title: track.title, year: track.year))
+            view.toolTip = view.textField?.stringValue
+            return view
         case let .note(text):
             return UI.cell(outlineView, isLength ? "length" : "name", isLength ? "" : text, color: .secondaryLabelColor)
         }
@@ -316,7 +357,19 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
 
     // MARK: actions
 
-    @objc private func searchChanged() { showArtists() }
+    @objc private func searchChanged() {
+        showArtists()
+        searchWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.searchSongs() }
+        searchWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+    }
+
+    /// For screenshots: a search for `text`.
+    func search(_ text: String) {
+        searchField.stringValue = text
+        searchChanged()
+    }
 
     private var selectedNodes: [ArtistNode] {
         outline.selectedRowIndexes.compactMap { outline.item(atRow: $0) as? ArtistNode }
@@ -336,7 +389,7 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             model.playAlbum(artist: artist, album: album.name)
         case .artist:
             if outline.isItemExpanded(node) { outline.collapseItem(node) } else { outline.expandItem(node) }
-        case let .track(_, track):
+        case let .track(_, track), let .song(track):
             model.playTrack(track.id)
         case .note:
             break
@@ -352,8 +405,10 @@ final class ArtistsView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     /// The menu for `nodes`: an album's, or for tracks copy (one) and adding them.
     private func menuItems(for nodes: [ArtistNode]) -> [NSMenuItem] {
         let tracks: [AlbumTrack] = nodes.compactMap { node in
-            if case let .track(_, track) = node.kind { return track }
-            return nil
+            switch node.kind {
+            case let .track(_, track), let .song(track): return track
+            default: return nil
+            }
         }
         if nodes.count == 1, case let .album(artist, album) = nodes[0].kind {
             return model.albumMenuItems(artist: artist, album: album.name)

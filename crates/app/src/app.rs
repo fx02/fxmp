@@ -10,14 +10,14 @@ use fxmp_core::{LibraryId, TrackId};
 
 use crate::api::{
     self, AddAt, Album, AlbumTrack, BannedTrack, CmdResult, ExportHint, Exported, Genre,
-    GenreMerge, LibraryInfo, LookupServiceInfo, UnreadableRow,
+    GenreMerge, LibraryInfo, LookupServiceInfo, SongMatches, UnreadableRow,
 };
 use crate::connection::{ConnStatus, StatusPayload};
 use crate::lookup::Service;
 use crate::mic::{Answer, MicMode};
 use crate::playlist::{PlaylistFacets, PlaylistPage, QueueFilter};
 use crate::settings::{Library, ServerConfig, Settings};
-use crate::state::{AppState, NowPlaying, Platform, PositionPayload, ScanStatus};
+use crate::state::{AppState, CallQuality, NowPlaying, Platform, PositionPayload, ScanStatus};
 use crate::Host;
 
 /// The running app: settings, libraries, the player, the playlist and scans.
@@ -325,6 +325,16 @@ impl App {
     /// An album's tracks in order.
     pub fn album_tracks(&self, artist: String, album: String) -> CmdResult<Vec<AlbumTrack>> {
         api::list_album_tracks(&self.state, artist, album)
+    }
+
+    /// The songs of the whole library that match `text`.
+    pub fn search_songs(&self, text: &str) -> CmdResult<SongMatches> {
+        api::search_songs(&self.state, text)
+    }
+
+    /// The output device at a call's sample rate, if it is.
+    pub fn call_quality(&self) -> CmdResult<Option<CallQuality>> {
+        api::get_call_quality(&self.state)
     }
 
     /// The display names of all known genres: the choices for "Merge into…".

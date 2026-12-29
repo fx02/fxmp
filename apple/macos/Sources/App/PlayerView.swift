@@ -24,6 +24,7 @@ final class PlayerView: NSView, NSMenuDelegate {
     private let onMini: () -> Void
     private let statusDot = UI.label("●")
     private let statusLabel = UI.wrapping()
+    private let qualityLabel = UI.wrapping(fillsWidth: true)
     private var retryButton: NSButton!
 
     init(model: AppModel, onMini: @escaping () -> Void) {
@@ -36,9 +37,11 @@ final class PlayerView: NSView, NSMenuDelegate {
         model.observe(self, [.nowPlaying, .settings, .status, .libraries]) { [weak self] in self?.showTrack() }
         model.observe(self, [.status, .libraries]) { [weak self] in self?.showStatus() }
         model.observe(self, [.look]) { [weak self] in self?.showSkin() }
+        model.observe(self, [.callQuality]) { [weak self] in self?.showCallQuality() }
         showSkin()
         showTrack()
         showStatus()
+        showCallQuality()
     }
 
     required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -71,9 +74,9 @@ final class PlayerView: NSView, NSMenuDelegate {
         let statusRow = UI.row([statusDot, statusLabel, retryButton])
         statusRow.alignment = .firstBaseline
         textColumn = UI.column([titleLabel, artistLabel, albumLabel, genreLabel])
-        let column = UI.column([textColumn, controls, positionRow, micBar, statusRow])
+        let column = UI.column([textColumn, controls, positionRow, micBar, statusRow, qualityLabel])
         column.setCustomSpacing(12, after: textColumn)
-        for view in [textColumn!, controls, positionRow, micBar, statusRow] {
+        for view in [textColumn!, controls, positionRow, micBar, statusRow, qualityLabel] {
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
         column.setHuggingPriority(.required, for: .vertical)
@@ -149,6 +152,17 @@ final class PlayerView: NSView, NSMenuDelegate {
         }
         SkinPaint.button(playButton, skin?.play, radius: CGFloat(skin?.buttonRadius ?? 0), round: skin?.playRound ?? false)
         showStatus()
+    }
+
+    /// "… is in call quality": the output device runs at a call's sample rate.
+    private func showCallQuality() {
+        let quality = model.callQuality
+        qualityLabel.isHidden = quality == nil
+        qualityLabel.stringValue = quality.map {
+            model.t("audio.call_quality", ["device": $0.device, "khz": $0.khz])
+        } ?? ""
+        qualityLabel.toolTip = model.t("audio.call_quality_tip")
+        qualityLabel.textColor = statusLabel.textColor
     }
 
     private func showStatus() {

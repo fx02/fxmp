@@ -154,6 +154,7 @@ button.ban.confirm { width: auto; padding: 0 8px; background: var(--danger); bor
 .conn-problem-list li { margin: 4px 0; word-break: break-word; -webkit-user-select: text; user-select: text; }
 #conn-problem .dialog { width: 380px; max-width: calc(100vw - 32px); }
 .conn-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+p.status-row { margin: 0; }
 .status-row .retry { flex: none; padding: 0 4px; font-size: 12px; }
 
 /* Tabs */

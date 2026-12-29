@@ -167,6 +167,8 @@ pub fn run() {
             commands::list_languages,
             commands::set_language,
             commands::list_artists,
+            commands::search_songs,
+            commands::get_call_quality,
             commands::list_albums,
             commands::now_playing,
             commands::list_unreadable,

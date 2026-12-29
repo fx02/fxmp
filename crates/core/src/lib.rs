@@ -5,6 +5,7 @@ pub mod genre;
 pub mod m3u;
 pub mod queue;
 pub mod scan;
+pub mod search;
 pub mod shuffle;
 pub mod source;
 pub mod tags;

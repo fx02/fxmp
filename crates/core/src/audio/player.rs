@@ -115,7 +115,8 @@ pub enum Event {
         reason: String,
     },
     Paused(bool),
-    DeviceChanged(String),
+    /// The output opened: the device and its sample rate.
+    DeviceChanged(String, u32),
     Idle,
     /// Where the current track is: `ms` of it have been played (counting from the
     /// start of the track). Sent about every 250 ms while playing, when a track
@@ -651,7 +652,7 @@ impl Engine {
                 if rate != self.rate {
                     self.change_rate(rate);
                 }
-                self.emit(Event::DeviceChanged(name));
+                self.emit(Event::DeviceChanged(name, rate));
             }
             Err(e) => {
                 log::warn!("cannot open default output: {e}");

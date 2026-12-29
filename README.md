@@ -5,7 +5,12 @@ shuffled by genre. For macOS and Windows, with a test build for Android.
 
 <img src="docs/screenshots/visual-galaxy.png" alt="fxmp with the Galaxy visualization" width="560">
 
-## What's new in 0.2.0
+## What's new in 0.2.1
+
+- **Find a song**: one search for artists and songs in the whole library.
+- **Call quality note**: says when a headset plays at phone quality.
+
+## New in 0.2.0
 
 - **Native macOS app**: rewritten for the Mac, runs on macOS 10.13 and later.
 - **Visualization**: effects that move with the music, also in full screen.

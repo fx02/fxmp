@@ -9,15 +9,6 @@ What the owner asked for that is not done yet. The order is not a priority.
 - **A web version** hosted on Debian.
 - **Android:** local folders on the phone.
 
-## Idea: warn when the output device runs at a call-quality rate
-
-A USB or Bluetooth headset can be left at 8 or 16 kHz by a call app (seen with
-Teams on a USB headset). On macOS fxmp now sets it back after the call (Done,
-0.1.10). What is left: a quiet warning in the status line when the output
-device still runs below 32 kHz (the restore is off, cannot tell whether an app
-records, failed, or on Windows/Linux), naming the device and where to change it
-(Audio MIDI Setup on macOS).
-
 ## Planned: Linux (Fedora, Arch, Debian, RHEL)
 
 Tauri builds for Linux as is; the work is packaging and the desktop parts.
@@ -55,6 +46,9 @@ Tauri builds for iOS; the Android work (`src/mobile`) is the model.
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Find a song** (2026-12-29, 0.2.1): the search in Artists also finds songs in the whole library, by the words of the title and the artist, without regard to accents or case (about 40 ms for 60,000 songs). They are listed below the artists, at most 100, and play or go into the playlist like any track.
+- **"Call quality" note** (2026-12-29, 0.2.1): while the output device runs below 32 kHz (a headset a call app uses, or left that way) the player says so, naming the device and the rate; the tooltip says what to do.
+- **SQLite updated** (2026-12-29, 0.2.1): 0.2.0 carried a version with a known vulnerability (RUSTSEC-2026-0459).
 - **Visualization** (2026-12-25, 0.2.0): a view that moves with the music, full screen with a double click (double tap), next and previous effect, a change every 10 s to 5 min, 60 or 30 frames a second. macOS draws eight effects of its own with Metal; Windows and Android run Butterchurn (MilkDrop in WebGL 2) with 100 presets, bundled with the app. The samples come from the player before the volume. Nothing is drawn or computed while it cannot be seen or the music is paused.
 - **Safer and clearer** (2026-12-25, 0.2.0): Settings lists the genre merges and can take one back (the tracks get their genre at once); fxmp asks before a playlist with tracks added by hand is replaced; a track in Artists can be played directly; "Show the current track" works in one click with a filter on; the microphone level can be set only where it is used; Ban in the menu bar or tray tells which track it was; Refresh library in the macOS Settings becomes Cancel while it runs; "RND" is now "Shuffle". macOS: Return plays and Delete removes the selected rows, Cmd-F searches, Cmd-L shows the current track, and Cmd-Left/Right move the cursor while typing instead of skipping tracks. The genre list and the playlist's filter lists take half the time or less with 180,000 tracks.
 - **Native macOS app** (2026-12-24, 0.2.0): on macOS fxmp is now a native app (Swift and AppKit over the same Rust core, no web view) that runs on macOS 10.13 High Sierra and later, Intel and Apple Silicon; the Tauri app stays for Windows and Android. Installed over 0.1.x it continues where that one was: the same bundle id and ad-hoc signature identifier, data folder, keychain service, log and login item, and the slider style and player look are brought over from the web view once. A second launch brings the running app forward. Its own drag-to-install disk image (`scripts/package-macos.sh`), built in CI. Also: the pause symbol (and previous/next) sits in the middle of its button. Polish before release: the menu bar item works as the Tauri tray again (a click pauses, a double click skips, a right or Control-click opens the menu with Ban track, Genre, a volume slider in the menu and Output), the playlist's genre filter stays open while genres are ticked (a popover with a search field), a + on every album row in Artists, "Unsupported genres" as a real section header, buttons of one height in every player look, Space to pause, VoiceOver labels on symbol buttons, tidier spacing. On every platform: after the computer slept, a dead SMB connection is recognised as one, so fxmp reconnects at once and plays on (before, it was taken for a bad file: no reconnect, and 20 tracks skipped within a second). A track shorter than twice the crossfade no longer fades out from its start (the crossfade is capped at half of the shorter track).

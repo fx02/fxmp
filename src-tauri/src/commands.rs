@@ -17,10 +17,10 @@ use crate::i18n;
 use crate::lookup;
 use crate::playlist::{PlaylistFacets, PlaylistPage, QueueFilter};
 use crate::settings::{Library, ServerConfig, Settings};
-use crate::state::{self, lock, NowPlaying, PositionPayload, ScanStatus};
+use crate::state::{self, lock, CallQuality, NowPlaying, PositionPayload, ScanStatus};
 use api::{
     AddAt, Album, AlbumTrack, BannedTrack, ExportHint, Exported, Genre, GenreMerge, LibraryInfo,
-    LookupServiceInfo, UnreadableRow,
+    LookupServiceInfo, SongMatches, UnreadableRow,
 };
 
 /// Runs `f` on a new thread and waits for it without blocking the caller's thread.
@@ -357,6 +357,16 @@ pub async fn unmerge_genre(app: AppHandle, from_key: String) -> CmdResult<()> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn list_artists(app: AppHandle) -> CmdResult<Vec<String>> {
     run(app, |_, st| api::list_artists(st)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn search_songs(app: AppHandle, text: String) -> CmdResult<SongMatches> {
+    run(app, move |_, st| api::search_songs(st, &text)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_call_quality(app: AppHandle) -> CmdResult<Option<CallQuality>> {
+    run(app, |_, st| api::get_call_quality(st)).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
