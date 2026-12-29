@@ -82,7 +82,7 @@ the log then also shows in the Terminal).
 Windows only (the macOS app always uses the folders above).
 Put a folder named `fxmp-data` beside the app and fxmp keeps its settings,
 library, playlist and log there instead of in the folders above: beside
-`fxmp.exe` (the `fxmp_…_portable.zip` build comes with it, and the
+`fxmp.exe` or `fxmp-native.exe` (the `fxmp_…_portable.zip` build comes with it, and the
 `…-setup.exe` installer offers it at the end: answer **Yes** to "Portable
 installation?", after picking the folder, e.g. on a USB stick). A copy on a USB
 stick or in any folder then carries its own data, and the catalog works on any

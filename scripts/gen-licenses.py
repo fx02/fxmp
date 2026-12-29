@@ -2,7 +2,7 @@
 """Writes ui/third-party-licenses.txt: the licences of the code fxmp ships.
 
 Run it after Cargo.lock or a vendored library changes. The apps show the file
-from About. Covers the dependencies of all three apps (macOS, Windows, Android).
+from About. Covers the dependencies of all apps (macOS, both for Windows, Android).
 """
 import collections
 import json
@@ -16,6 +16,7 @@ BUILDS = [
     ("fxmp-apple", "aarch64-apple-darwin"),
     ("fxmp-apple", "x86_64-apple-darwin"),
     ("fxmp", "x86_64-pc-windows-msvc"),
+    ("fxmp-desktop", "x86_64-pc-windows-msvc"),
     ("fxmp", "aarch64-linux-android"),
     ("fxmp", "armv7-linux-androideabi"),
 ]
@@ -40,7 +41,7 @@ for package, target in BUILDS:
         name, version = line.split()[:2]
         used.add((name, version.lstrip("v")))
 
-own = {"fxmp", "fxmp-core", "fxmp-app", "fxmp-apple"}
+own = {"fxmp", "fxmp-core", "fxmp-app", "fxmp-apple", "fxmp-desktop"}
 by_text = collections.OrderedDict()  # licence text -> names
 same = {}  # a text without its line breaks -> the text as first found
 missing = collections.defaultdict(list)  # licence id -> packages that ship no text
@@ -98,6 +99,10 @@ for licence, names in sorted(missing.items()):
         text = apache
     elif licence == "BSL-1.0":
         text = standard("Boost Software License", "Version 1.0")
+    elif "LicenseRef-Slint-Royalty-free-2.0" in ids:
+        slint = next(p for (name, _), p in packages.items() if name == "slint")
+        folder = pathlib.Path(slint["manifest_path"]).parent / "LICENSES"
+        text = (folder / "LicenseRef-Slint-Royalty-free-2.0.md").read_text("utf-8").strip()
     elif names[0].startswith("alloc-stdlib "):
         # Same authors and licence as its sibling, which ships the text.
         text = next(t for t, n in by_text.items() if any(x.startswith("alloc-no-stdlib ") for x in n))

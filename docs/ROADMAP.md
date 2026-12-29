@@ -4,8 +4,11 @@ What the owner asked for that is not done yet. The order is not a priority.
 
 ## Later
 
-- **Lower memory use** on Windows and Android: a native UI instead of the
-  WebView, as on macOS since 0.2.0.
+- **Native Windows app** (`crates/desktop`, since 0.2.1 as a test build): tried on a
+  real PC, then an installer, then it takes the place of the Tauri build. It has
+  no slider and player styles, and its visualization has six effects of its own
+  instead of MilkDrop's presets.
+- **Lower memory use** on Android: a native UI instead of the WebView.
 - **A web version** hosted on Debian.
 
 ## Planned: Linux (Fedora, Arch, Debian, RHEL)

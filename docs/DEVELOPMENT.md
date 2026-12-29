@@ -54,6 +54,27 @@ script); an update must be signed with the same key.
 `scripts/build-windows.sh` cross-builds the installer and the portable zip (what
 it needs is in the script). The `.msi` comes only from CI.
 
+### The native Windows app (a test build)
+
+`crates/desktop` is fxmp for Windows without a web view: a Slint window
+(`ui/*.slint`, drawn by the processor) over `crates/app`, as `apple/macos` is on
+macOS. `scripts/build-windows-native.sh` cross-builds it as a portable zip. It uses
+the folders, the passwords and the single-instance window of the Tauri app, so
+only one of the two runs at a time. `src/shell.rs` is the tray icon, the media keys
+and the notifications, `src/windows.rs` what only Windows has, `src/visual.rs` the
+visualization. Slint is used under its royalty-free licence, which asks for the
+`AboutSlint` widget in About.
+
+It also runs on a Mac, in a debug build with a data folder of its own:
+
+```sh
+SMP_DATA_DIR=/tmp/fxmp-dev cargo run -p fxmp-desktop
+```
+
+`FXMP_NATIVE_SHELL=1` adds the tray icon and the media keys there, and
+`FXMP_NATIVE_DO="wait=2000;tab=settings;snap=/tmp/a.bmp;quit"` runs commands and
+takes pictures of the window (`src/debug_script.rs`).
+
 ### Release
 
 1. Set the version in `src-tauri/tauri.conf.json` and the crates' `Cargo.toml`;

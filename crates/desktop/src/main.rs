@@ -8,6 +8,7 @@ mod playlist_model;
 mod shell;
 mod texts;
 mod view;
+mod visual;
 #[cfg(windows)]
 mod windows;
 
@@ -127,13 +128,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(debug_assertions)]
     debug_script::start();
     let settings = app.settings();
+    // Only when it is on: a portable copy with it off leaves the installed app's entry.
     #[cfg(windows)]
-    if let Err(e) = windows::set_autostart(settings.autostart, true) {
-        log::warn!("start at login: {e}");
+    if settings.autostart {
+        if let Err(e) = windows::set_autostart(true, true) {
+            log::warn!("start at login: {e}");
+        }
     }
     let closing = app.clone();
     view.ui.window().on_close_requested(move || {
         // The music goes on in the tray, unless that is switched off.
+        view::later(|v| v.close_visual());
         if !closing.settings().close_to_tray {
             let _ = slint::quit_event_loop();
         }

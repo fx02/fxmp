@@ -1,5 +1,5 @@
 // The Settings, Unreadable and About views.
-import { LineEdit, ListView, CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
+import { AboutSlint, LineEdit, ListView, CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme, Tr, Api, Btn, Bar, Note } from "common.slint";
 
 export struct ServerItem { enabled: bool, host: string, share: string, root: string, username: string, password: string, domain: string }
@@ -256,18 +256,24 @@ export component UnreadableView inherits VerticalLayout {
 
 export component AboutView inherits VerticalLayout {
     spacing: 4px;
-    Text { text: "fxmp"; color: Theme.text; font-size: 20px; font-weight: 600; }
-    Note { text: Tr.t("about.long_name", Tr.rev); }
-    Note { text: Prefs.version; }
-    Note { text: Prefs.build; }
-    Note { text: Prefs.usage; }
-    // Slint's royalty-free licence asks for this line.
-    Note { text: "Made with Slint"; }
     HorizontalLayout {
-        alignment: start;
-        padding-top: 4px;
         padding-bottom: 8px;
-        Btn { text: Tr.t("about.github", Tr.rev); clicked => { Api.cmd("github", ""); } }
+        VerticalLayout {
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text { text: "fxmp"; color: Theme.text; font-size: 20px; font-weight: 600; }
+            Note { text: Tr.t("about.long_name", Tr.rev); }
+            Note { text: Prefs.version; }
+            Note { text: Prefs.build; }
+            Note { text: Prefs.usage; }
+            HorizontalLayout {
+                alignment: start;
+                padding-top: 4px;
+                Btn { text: Tr.t("about.github", Tr.rev); clicked => { Api.cmd("github", ""); } }
+            }
+        }
+        // Slint's royalty-free licence asks for this widget here.
+        AboutSlint { width: 150px; }
     }
     Text { text: Tr.t("about.licenses", Tr.rev); color: Theme.text; font-weight: 600; }
     ListView { for line in Prefs.licenses: Text { height: 15px; text: line; color: Theme.muted; font-size: 11px; } }

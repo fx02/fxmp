@@ -24,6 +24,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 
 use crate::playlist_model::{PlaylistModel, PAGE};
 use crate::texts::{self, tn, GenreRow};
+use crate::visual::{Running, EFFECTS};
 use crate::{Api, ArtistItem, Browse, GenreItem, MainWindow, Tr};
 
 const TOAST: Duration = Duration::from_secs(4);
@@ -74,6 +75,10 @@ pub struct View {
     prefs_state: RefCell<prefs::PrefsState>,
     /// The connection problem shown last, so each is shown once.
     problem: RefCell<String>,
+    visual: RefCell<Option<Running>>,
+    visual_effect: Cell<usize>,
+    /// The tab the visualization was opened from.
+    visual_from: RefCell<String>,
     toast: Timer,
     ban: Timer,
     search: Timer,
@@ -128,6 +133,9 @@ impl View {
             known_genres,
             prefs_state: Default::default(),
             problem: Default::default(),
+            visual: Default::default(),
+            visual_effect: Default::default(),
+            visual_from: Default::default(),
             toast: Timer::default(),
             ban: Timer::default(),
             search: Timer::default(),
@@ -138,6 +146,13 @@ impl View {
         // clicked row belongs to.
         api.on_cmd(|name, arg| later(move |v| v.command(&name, &arg)));
         api.on_num(|name, value| later(move |v| v.number(&name, value)));
+        api.on_visual_size(|width, height| {
+            later(move |v| {
+                if let Some(running) = &*v.visual.borrow() {
+                    running.set_size(width, height);
+                }
+            })
+        });
         view.ui.global::<Tr>().on_t(|key, _| t(&key).into());
         view.browse()
             .set_tracks(ModelRc::from(view.playlist.clone()));
@@ -254,7 +269,9 @@ impl View {
     pub fn command(self: &Rc<Self>, name: &str, arg: &str) {
         let text = arg.to_string();
         match name {
+            _ if name.starts_with("visual") => self.visual_command(name),
             "tab" => {
+                self.visual.take();
                 self.ui.set_tab(arg.into());
                 self.watch_usage(arg == "about");
                 if arg == "settings" {
@@ -288,6 +305,7 @@ impl View {
                 );
             }
             "mini" => {
+                self.close_visual();
                 let mini = !self.ui.get_mini();
                 self.ui.set_mini(mini);
                 crate::fit_window(&self.ui, mini);
@@ -324,6 +342,47 @@ impl View {
             _ if self.prefs_command(name, arg) => {}
             _ => self.artist_command(name, text),
         }
+    }
+
+    /// Leaves the visualization for the tab it was opened from.
+    pub fn close_visual(self: &Rc<Self>) {
+        if self.visual.borrow().is_some() {
+            if self.ui.get_full() {
+                self.set_full(false);
+            }
+            let from = self.visual_from.borrow().clone();
+            self.command("tab", &from);
+        }
+    }
+
+    fn set_full(&self, full: bool) {
+        self.ui.set_full(full);
+        self.ui.window().set_fullscreen(full);
+    }
+
+    fn visual_command(self: &Rc<Self>, name: &str) {
+        if name == "visual" {
+            if self.visual.borrow().is_some() {
+                return self.close_visual();
+            }
+            if self.ui.get_mini() {
+                self.command("mini", "");
+            }
+            *self.visual_from.borrow_mut() = self.ui.get_tab().into();
+            self.watch_usage(false);
+            // Started first: the view tells its size as it appears.
+            let running = Running::start(self.app.clone(), self.visual_effect.get());
+            *self.visual.borrow_mut() = Some(running);
+            self.ui.set_tab("visual".into());
+        } else if name == "visual-full" {
+            self.set_full(!self.ui.get_full());
+        } else if let Some(running) = &*self.visual.borrow() {
+            let by = if name == "visual-next" { 1 } else { -1 };
+            self.visual_effect.set(running.move_on(by));
+        }
+        let effect = EFFECTS[self.visual_effect.get()];
+        let label = t(&format!("viz.effect_{effect}"));
+        self.ui.set_visual_name(label.into());
     }
 
     fn close_dialog(self: &Rc<Self>, ok: bool) {
