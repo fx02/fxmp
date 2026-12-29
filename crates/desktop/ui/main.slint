@@ -1,0 +1,219 @@
+import { LineEdit, ListView, CheckBox } from "std-widgets.slint";
+import { Theme, Tr, Api, Btn, Bar, Note } from "common.slint";
+import { Prefs, ServerItem, LibraryItem, PairItem, UnreadableItem, SettingsView, UnreadableView, AboutView } from "prefs.slint";
+import { Browse, GenreItem, TrackItem, ArtistItem, GenresView, PlaylistView, ArtistsView } from "browse.slint";
+export { Prefs, ServerItem, LibraryItem, PairItem, UnreadableItem, Tr, Api, Browse, GenreItem, TrackItem, ArtistItem }
+
+component Tab inherits FocusScope {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked();
+    focus-on-click: false;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.on;
+    accessible-action-default => { root.clicked(); }
+    min-width: label.preferred-width + 14px;
+    preferred-width: self.min-width;
+    horizontal-stretch: 0;
+    height: 30px;
+    key-pressed(e) => { if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; } reject }
+    label := Text { text: root.text; accessible-role: none; color: root.on ? Theme.text : Theme.muted; font-weight: root.on ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
+    Rectangle { y: parent.height - 2px; height: 2px; background: root.on ? Theme.accent : root.has-focus ? Theme.muted : transparent; }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+export component MainWindow inherits Window {
+    title: "fxmp";
+    icon: @image-url("../../../src-tauri/icons/128x128.png");
+    out property <image> tray-icon: @image-url("../../../src-tauri/icons/32x32.png");
+    background: Theme.bg;
+    default-font-size: 13px;
+    preferred-width: 540px;
+    preferred-height: 640px;
+    min-width: 440px;
+    min-height: root.mini ? head.preferred-height : 420px;
+
+    in property <string> song: "—";
+    in property <string> genre;
+    in property <bool> playing;
+    in property <bool> loaded;
+    in property <float> position;
+    in property <string> time;
+    in property <bool> can-seek;
+    in property <float> volume;
+    in property <string> lookup-tip;
+    in property <string> status;
+    // 0 waiting, 1 ok, 2 backup, 3 problem
+    in property <int> status-kind;
+    in property <string> call-quality;
+    in property <bool> mic-asks;
+    in-out property <string> tab: "genres";
+    in property <string> unreadable-tab;
+    in property <bool> mini;
+    out property <length> head-height: head.preferred-height;
+    in property <string> toast;
+    in property <bool> ban-sure;
+
+    in property <bool> confirm-shown;
+    in property <string> confirm-title;
+    in property <string> confirm-text;
+    in property <string> confirm-button;
+    in property <bool> confirm-danger;
+    in property <string> confirm-cancel;
+    in property <string> confirm-check;
+    in-out property <bool> confirm-checked;
+
+    in property <bool> pick-shown;
+    in property <string> pick-title;
+    in property <[string]> pick-items;
+
+    VerticalLayout {
+        head := VerticalLayout {
+            vertical-stretch: 0;
+            Rectangle {
+                background: Theme.surface;
+                VerticalLayout {
+                    padding: 12px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        song-area := TouchArea {
+                            horizontal-stretch: 1;
+                            enabled: root.loaded;
+                            mouse-cursor: pointer;
+                            clicked => { Api.cmd("lookup", ""); }
+                            if root.lookup-tip != "": Tooltip { Rectangle { background: Theme.surface; border-width: 1px; border-color: Theme.border; HorizontalLayout { padding: 5px; Text { text: root.lookup-tip; color: Theme.text; font-size: 12px; } } } }
+                            ContextMenuArea {
+                                enabled: root.loaded;
+                                Menu { MenuItem { title: Tr.t("menu.copy_song", Tr.rev); activated => { Api.cmd("copy-current", ""); } } }
+                                Text { width: 100%; text: root.song; color: song-area.has-hover ? Theme.accent : Theme.text; font-size: 14px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                            }
+                        }
+                        if root.genre != "": Rectangle {
+                            background: Theme.accent-soft;
+                            border-radius: 9px;
+                            height: 19px;
+                            max-width: 180px;
+                            HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: root.genre; color: Theme.accent; font-size: 11px; vertical-alignment: center; overflow: elide; } }
+                        }
+                    }
+                    if root.loaded: HorizontalLayout {
+                        spacing: 8px;
+                        Bar { label: Tr.t("player.seek", Tr.rev); value: root.position; enabled: root.can-seek; step: 0.02; released(v) => { Api.num("seek", v); } }
+                        Text { text: root.time; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+                    }
+                    if root.mic-asks: HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: Tr.t("mic.ask_title", Tr.rev); color: Theme.text; vertical-alignment: center; }
+                        Btn { text: Tr.t("mic.lower", Tr.rev); clicked => { Api.cmd("mic", "lower"); } }
+                        Btn { text: Tr.t("mic.pause", Tr.rev); clicked => { Api.cmd("mic", "pause"); } }
+                        Btn { text: Tr.t("mic.ignore", Tr.rev); clicked => { Api.cmd("mic", "ignore"); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Btn { icon: "M4 3 V13 M12 3 L6 8 L12 13 Z"; tip: Tr.t("player.previous", Tr.rev); enabled: root.loaded; clicked => { Api.cmd("previous", ""); } }
+                        Btn { icon: root.playing ? "M5.5 3 V13 M10.5 3 V13" : "M4.5 2.5 L12.5 8 L4.5 13.5 Z"; tip: Tr.t(root.playing ? "player.pause" : "player.resume", Tr.rev); clicked => { Api.cmd("toggle", ""); } }
+                        Btn { icon: "M12 3 V13 M4 3 L10 8 L4 13 Z"; tip: Tr.t("player.next", Tr.rev); clicked => { Api.cmd("next", ""); } }
+                        if !root.ban-sure: Btn { icon: "M8 2 A6 6 0 1 1 7.99 2 M3.8 3.8 L12.2 12.2"; tip: Tr.t("player.ban", Tr.rev); enabled: root.loaded; clicked => { Api.cmd("ban", ""); } }
+                        if root.ban-sure: Btn { text: Tr.t("player.ban_confirm", Tr.rev); danger: true; clicked => { Api.cmd("ban-sure", ""); } }
+                        Btn { icon: root.mini ? "M3 3 H13 V13 H3 Z M3 6 H13" : "M3 5 H13 V11 H3 Z"; tip: Tr.t("player.mini", Tr.rev); clicked => { Api.cmd("mini", ""); } }
+                        Bar { label: Tr.t("player.volume", Tr.rev); value: root.volume; moved(v) => { Api.num("volume", v); } released(v) => { Api.num("volume", v); } }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+        }
+        if !root.mini: VerticalLayout {
+            vertical-stretch: 0;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 6px;
+                spacing: 6px;
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.status-kind == 1 ? #34a853 : root.status-kind == 2 ? #e0a400 : root.status-kind == 3 ? #d93a2b : Theme.muted; } }
+                Text { text: root.status; color: root.status-kind == 3 ? Theme.text : Theme.muted; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                if root.status-kind == 3: Btn { text: Tr.t("conn.retry", Tr.rev); link: true; clicked => { Api.cmd("retry", ""); } }
+            }
+            if root.call-quality != "": HorizontalLayout { padding-left: 12px; padding-right: 12px; padding-top: 4px; Note { text: root.call-quality; } }
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-top: 4px;
+                alignment: start;
+                Tab { text: Tr.t("tabs.genres", Tr.rev); on: root.tab == "genres"; clicked => { Api.cmd("tab", "genres"); } }
+                Tab { text: Tr.t("tabs.playlist", Tr.rev); on: root.tab == "playlist"; clicked => { Api.cmd("tab", "playlist"); } }
+                Tab { text: Tr.t("tabs.artists", Tr.rev); on: root.tab == "artists"; clicked => { Api.cmd("tab", "artists"); } }
+                Tab { text: root.unreadable-tab; on: root.tab == "unreadable"; clicked => { Api.cmd("tab", "unreadable"); } }
+                Tab { text: Tr.t("tabs.settings", Tr.rev); on: root.tab == "settings"; clicked => { Api.cmd("tab", "settings"); } }
+                Tab { text: Tr.t("settings.about", Tr.rev); on: root.tab == "about"; clicked => { Api.cmd("tab", "about"); } }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+        }
+        if !root.mini: Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            GenresView { visible: root.tab == "genres"; x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; }
+            PlaylistView { visible: root.tab == "playlist"; x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; }
+            ArtistsView { visible: root.tab == "artists"; x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; }
+            UnreadableView { visible: root.tab == "unreadable"; x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; }
+            SettingsView { visible: root.tab == "settings"; width: parent.width; height: parent.height; }
+            AboutView { visible: root.tab == "about"; x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; }
+        }
+    }
+
+    if root.toast != "": Rectangle {
+        y: root.height - self.height - 16px;
+        width: min(root.width - 32px, toast-text.preferred-width + 28px);
+        height: toast-text.preferred-height + 16px;
+        border-radius: 8px;
+        background: Theme.text;
+        toast-text := Text { width: parent.width - 28px; text: root.toast; color: Theme.bg; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; accessible-role: text; }
+    }
+
+    if root.confirm-shown || root.pick-shown: Rectangle {
+        background: #00000066;
+        TouchArea { }
+        keys := FocusScope {
+            init => { self.focus(); }
+            key-pressed(e) => {
+                if (e.text == Key.Escape) { Api.cmd("dialog", "cancel"); return accept; }
+                if (e.text == Key.Return && root.confirm-shown) { Api.cmd("dialog", "ok"); return accept; }
+                reject
+            }
+        }
+        Rectangle {
+            width: min(root.width - 32px, 400px);
+            height: root.pick-shown ? min(root.height - 32px, 420px) : box.preferred-height;
+            background: Theme.surface;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.border;
+            box := VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text { text: root.pick-shown ? root.pick-title : root.confirm-title; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                if root.confirm-shown: Text { text: root.confirm-text; color: Theme.text; wrap: word-wrap; }
+                if root.confirm-shown && root.confirm-check != "": CheckBox { text: root.confirm-check; checked <=> root.confirm-checked; }
+                if root.pick-shown: LineEdit { placeholder-text: Tr.t("genres.filter", Tr.rev); edited(text) => { Api.cmd("pick-filter", text); } }
+                if root.pick-shown: ListView {
+                    for name in root.pick-items: TouchArea {
+                        height: 28px;
+                        accessible-role: button;
+                        accessible-label: name;
+                        accessible-action-default => { Api.cmd("pick", name); }
+                        clicked => { Api.cmd("pick", name); }
+                        Rectangle { background: parent.has-hover ? Theme.hover : transparent; }
+                        Text { x: 8px; text: name; color: Theme.text; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Btn { text: root.confirm-shown ? root.confirm-cancel : Tr.t("common.cancel", Tr.rev); clicked => { Api.cmd("dialog", "cancel"); } }
+                    if root.confirm-shown: Btn { text: root.confirm-button; primary: !root.confirm-danger; danger: root.confirm-danger; clicked => { Api.cmd("dialog", "ok"); } }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,39 @@
+[package]
+name = "fxmp-desktop"
+version = "0.2.1"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# fxmp for Windows without a web view: a Slint window over crates/app. It also
+# runs on macOS, for development only (the Mac app is apple/macos).
+[[bin]]
+name = "fxmp-native"
+path = "src/main.rs"
+
+[dependencies]
+fxmp-core = { path = "../core" }
+fxmp-app = { path = "../app" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+env_logger = "0.11"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06", "unstable-winit-030"] }
+# Already in the tree through the Tauri plugins of the same jobs.
+arboard = { version = "3", default-features = false }
+open = "5"
+rfd = { version = "0.16", default-features = false }
+
+tray-icon = "0.25"
+souvlaki = "0.8.3"
+
+[target.'cfg(windows)'.dependencies]
+auto-launch = "0.6"
+tauri-winrt-notification = "0.8"
+windows-registry = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+slint-build = "1.19"
+tauri-winres = "0.3"
+

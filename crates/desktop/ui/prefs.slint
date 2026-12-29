@@ -1,0 +1,274 @@
+// The Settings, Unreadable and About views.
+import { LineEdit, ListView, CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme, Tr, Api, Btn, Bar, Note } from "common.slint";
+
+export struct ServerItem { enabled: bool, host: string, share: string, root: string, username: string, password: string, domain: string }
+export struct LibraryItem { id: string, name: string, info: string, enabled: bool, main: bool }
+export struct PairItem { id: string, text: string }
+export struct UnreadableItem { id: string, name: string, path: string, info: string }
+
+export global Prefs {
+    in property <[string]> languages;
+    in property <int> language;
+    in-out property <ServerItem> primary;
+    in-out property <ServerItem> secondary;
+    in-out property <bool> use-secondary;
+    in property <string> primary-result;
+    in property <string> secondary-result;
+    in property <string> save-result;
+
+    in property <[LibraryItem]> libraries;
+    in property <bool> editing;
+    in property <bool> edit-local;
+    in property <string> edit-title;
+    in-out property <string> edit-name;
+    in-out property <string> edit-path;
+    in-out property <bool> edit-on;
+    in-out property <ServerItem> edit-primary;
+    in-out property <ServerItem> edit-secondary;
+    in-out property <bool> edit-use-secondary;
+    in property <string> edit-primary-result;
+    in property <string> edit-secondary-result;
+    in property <string> edit-result;
+
+    in property <bool> notify;
+    in property <bool> autostart;
+    in property <bool> close-to-tray;
+    in property <[string]> devices;
+    in property <int> device;
+    in property <bool> crossfade;
+    in property <float> crossfade-value;
+    in property <string> crossfade-label;
+    in property <bool> normalize;
+    in property <bool> fill-speakers;
+    in property <bool> resume;
+    in property <int> mic-mode;
+    in property <float> mic-value;
+    in property <string> mic-label;
+    in property <string> mic-apps;
+    in property <[string]> services;
+    in property <int> service;
+    in property <bool> scanning;
+    in property <string> scan-text;
+    in property <[PairItem]> banned;
+    in property <[PairItem]> merges;
+
+    in property <[UnreadableItem]> unreadable;
+
+    in property <string> version;
+    in property <string> build;
+    in property <string> usage;
+    in property <[string]> licenses;
+}
+
+component Head inherits Text { color: Theme.text; font-size: 14px; font-weight: 600; }
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 3px;
+    Text { text: root.label; color: Theme.muted; font-size: 12px; }
+    @children
+}
+
+component ServerForm inherits Rectangle {
+    in property <string> title;
+    in property <string> which;
+    in property <string> result;
+    in-out property <ServerItem> server;
+    border-width: 1px;
+    border-color: Theme.border;
+    border-radius: 6px;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Text { text: root.title; color: Theme.text; font-weight: 600; }
+        CheckBox { text: Tr.t("settings.server_on", Tr.rev); checked <=> root.server.enabled; }
+        Field { label: Tr.t("settings.server", Tr.rev); LineEdit { text <=> root.server.host; placeholder-text: Tr.t("settings.host_example", Tr.rev); } }
+        Field { label: Tr.t("settings.share", Tr.rev); LineEdit { text <=> root.server.share; placeholder-text: Tr.t("settings.share_example", Tr.rev); } }
+        Field { label: Tr.t("settings.path", Tr.rev); LineEdit { text <=> root.server.root; placeholder-text: Tr.t("settings.root_example", Tr.rev); } }
+        Field { label: Tr.t("settings.username", Tr.rev); LineEdit { text <=> root.server.username; } }
+        Field { label: Tr.t("settings.password", Tr.rev); LineEdit { text <=> root.server.password; input-type: password; placeholder-text: Tr.t("settings.password_keep", Tr.rev); } }
+        Field { label: Tr.t("settings.domain", Tr.rev); LineEdit { text <=> root.server.domain; placeholder-text: Tr.t("settings.optional", Tr.rev); } }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn { text: Tr.t("settings.test", Tr.rev); clicked => { Api.cmd("test-server", root.which); } }
+            Note { text: root.result; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+    }
+}
+
+component Pairs inherits VerticalLayout {
+    in property <[PairItem]> items;
+    in property <string> empty;
+    in property <string> button;
+    in property <string> command;
+    spacing: 4px;
+    if root.items.length == 0: Note { text: root.empty; }
+    for item in root.items: HorizontalLayout {
+        spacing: 8px;
+        Text { text: item.text; color: Theme.text; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+        Btn { text: root.button; clicked => { Api.cmd(root.command, item.id); } }
+    }
+}
+
+export component SettingsView inherits ScrollView {
+    content-width: root.visible-width;
+    VerticalLayout {
+        padding: 12px;
+        padding-right: 20px;
+        spacing: 10px;
+        alignment: start;
+        Field { label: Tr.t("settings.language", Tr.rev); ComboBox { model: Prefs.languages; current-index: Prefs.language; selected => { Api.cmd("set-language", self.current-index); } } }
+        ServerForm { title: Tr.t("settings.main_server", Tr.rev); which: "primary"; server <=> Prefs.primary; result: Prefs.primary-result; }
+        CheckBox { text: Tr.t("settings.backup_server", Tr.rev); checked <=> Prefs.use-secondary; }
+        if Prefs.use-secondary: ServerForm { title: Tr.t("settings.backup_server", Tr.rev); which: "secondary"; server <=> Prefs.secondary; result: Prefs.secondary-result; }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn { text: Tr.t("settings.save", Tr.rev); primary: true; clicked => { Api.cmd("save-servers", ""); } }
+            Note { text: Prefs.save-result; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+
+        Head { text: Tr.t("libraries.title", Tr.rev); }
+        Note { text: Tr.t("libraries.note", Tr.rev); }
+        for lib in Prefs.libraries: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { text: lib.name; color: Theme.text; font-weight: 600; overflow: elide; }
+                Note { text: lib.info; wrap: no-wrap; overflow: elide; }
+            }
+            CheckBox { text: Tr.t("libraries.enabled", Tr.rev); checked: lib.enabled; toggled => { Api.cmd(self.checked ? "library-on" : "library-off", lib.id); } }
+            Btn { text: Tr.t("libraries.edit", Tr.rev); clicked => { Api.cmd("library-edit", lib.id); } }
+            if !lib.main: Btn { text: Tr.t("libraries.remove", Tr.rev); danger: true; clicked => { Api.cmd("library-remove", lib.id); } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Btn { text: Tr.t("libraries.add_smb", Tr.rev); clicked => { Api.cmd("library-new", "smb"); } }
+            Btn { text: Tr.t("libraries.add_local", Tr.rev); clicked => { Api.cmd("library-new", "local"); } }
+        }
+        if Prefs.editing: Rectangle {
+            border-width: 1px;
+            border-color: Theme.accent;
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text { text: Prefs.edit-title; color: Theme.text; font-weight: 600; }
+                Field { label: Tr.t("libraries.name", Tr.rev); LineEdit { text <=> Prefs.edit-name; placeholder-text: Tr.t("settings.optional", Tr.rev); } }
+                if Prefs.edit-local: Field {
+                    label: Tr.t("libraries.folder", Tr.rev);
+                    LineEdit { text <=> Prefs.edit-path; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Btn { text: Tr.t("libraries.choose_folder", Tr.rev); clicked => { Api.cmd("library-choose", ""); } }
+                        Btn { text: Tr.t("libraries.test_folder", Tr.rev); clicked => { Api.cmd("library-test-folder", ""); } }
+                    }
+                }
+                if !Prefs.edit-local: ServerForm { title: Tr.t("settings.main_server", Tr.rev); which: "edit-primary"; server <=> Prefs.edit-primary; result: Prefs.edit-primary-result; }
+                if !Prefs.edit-local: CheckBox { text: Tr.t("settings.backup_server", Tr.rev); checked <=> Prefs.edit-use-secondary; }
+                if !Prefs.edit-local && Prefs.edit-use-secondary: ServerForm { title: Tr.t("settings.backup_server", Tr.rev); which: "edit-secondary"; server <=> Prefs.edit-secondary; result: Prefs.edit-secondary-result; }
+                CheckBox { text: Tr.t("libraries.enabled", Tr.rev); checked <=> Prefs.edit-on; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Btn { text: Tr.t("settings.save", Tr.rev); primary: true; clicked => { Api.cmd("library-save", ""); } }
+                    Btn { text: Tr.t("common.cancel", Tr.rev); clicked => { Api.cmd("library-cancel", ""); } }
+                    Note { text: Prefs.edit-result; vertical-alignment: center; horizontal-stretch: 1; }
+                }
+            }
+        }
+
+        Head { text: Tr.t("settings.playback", Tr.rev); }
+        Field { label: Tr.t("settings.device", Tr.rev); ComboBox { model: Prefs.devices; current-index: Prefs.device; selected => { Api.cmd("set-device", self.current-index); } } }
+        CheckBox { text: Tr.t("settings.crossfade", Tr.rev); checked: Prefs.crossfade; toggled => { Api.cmd("set-crossfade", self.checked ? "1" : ""); } }
+        HorizontalLayout {
+            spacing: 8px;
+            Bar { label: Tr.t("settings.crossfade_length", Tr.rev); step: 0.1112; value: Prefs.crossfade-value; enabled: Prefs.crossfade; released(v) => { Api.num("crossfade", v); } }
+            Text { text: Prefs.crossfade-label; color: Theme.text; width: 40px; vertical-alignment: center; }
+        }
+        CheckBox { text: Tr.t("settings.normalize", Tr.rev); checked: Prefs.normalize; toggled => { Api.cmd("set-normalize", self.checked ? "1" : ""); } }
+        CheckBox { text: Tr.t("settings.fill_speakers", Tr.rev); checked: Prefs.fill-speakers; toggled => { Api.cmd("set-fill", self.checked ? "1" : ""); } }
+        CheckBox { text: Tr.t("settings.resume_autoplay", Tr.rev); checked: Prefs.resume; toggled => { Api.cmd("set-resume", self.checked ? "1" : ""); } }
+        Field {
+            label: Tr.t("settings.mic_duck", Tr.rev);
+            ComboBox { model: [Tr.t("settings.mic_off", Tr.rev), Tr.t("settings.mic_ask", Tr.rev), Tr.t("settings.mic_lower", Tr.rev), Tr.t("settings.mic_pause", Tr.rev)]; current-index: Prefs.mic-mode; selected => { Api.cmd("set-mic-mode", self.current-index); } }
+        }
+        Field { label: Prefs.mic-label; Bar { label: Prefs.mic-label; step: 0.0625; value: Prefs.mic-value; released(v) => { Api.num("mic-level", v); } } }
+        Field { label: Tr.t("settings.mic_apps", Tr.rev); LineEdit { text: Prefs.mic-apps; placeholder-text: Tr.t("settings.mic_apps_example", Tr.rev); edited(t) => { Api.cmd("set-mic-apps", t); } } }
+        CheckBox { text: Tr.t("settings.notify", Tr.rev); checked: Prefs.notify; toggled => { Api.cmd("set-notify", self.checked ? "1" : ""); } }
+        CheckBox { text: Tr.t("settings.autostart", Tr.rev); checked: Prefs.autostart; toggled => { Api.cmd("set-autostart", self.checked ? "1" : ""); } }
+        CheckBox { text: Tr.t("settings.close_to_tray", Tr.rev); checked: Prefs.close-to-tray; toggled => { Api.cmd("set-close-to-tray", self.checked ? "1" : ""); } }
+        Field { label: Tr.t("settings.lookup_service", Tr.rev); ComboBox { model: Prefs.services; current-index: Prefs.service; selected => { Api.cmd("set-service", self.current-index); } } }
+
+        Head { text: Tr.t("settings.library", Tr.rev); }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Btn { text: Tr.t("settings.refresh", Tr.rev); enabled: !Prefs.scanning; clicked => { Api.cmd("scan", ""); } }
+            if Prefs.scanning: Btn { text: Tr.t("common.cancel", Tr.rev); clicked => { Api.cmd("scan-cancel", ""); } }
+        }
+        if Prefs.scan-text != "": Note { text: Prefs.scan-text; }
+
+        Head { text: Tr.t("settings.banned", Tr.rev); }
+        Pairs { items: Prefs.banned; empty: Tr.t("settings.no_banned", Tr.rev); button: Tr.t("settings.restore", Tr.rev); command: "unban"; }
+        Head { text: Tr.t("settings.merges", Tr.rev); }
+        Note { text: Tr.t("settings.merges_note", Tr.rev); }
+        Pairs { items: Prefs.merges; empty: Tr.t("settings.no_merges", Tr.rev); button: Tr.t("libraries.remove", Tr.rev); command: "unmerge"; }
+
+        Head { text: Tr.t("settings.danger", Tr.rev); color: Theme.danger; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Btn { text: Tr.t("settings.reset", Tr.rev); danger: true; clicked => { Api.cmd("reset", ""); } }
+            Btn { text: Tr.t("settings.clear", Tr.rev); danger: true; clicked => { Api.cmd("clear", ""); } }
+        }
+    }
+}
+
+export component UnreadableView inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Btn { text: Tr.t("unreadable.copy_all", Tr.rev); enabled: Prefs.unreadable.length > 0; clicked => { Api.cmd("unreadable-copy-all", ""); } }
+        Btn { text: Tr.t("unreadable.retry_all", Tr.rev); enabled: Prefs.unreadable.length > 0; clicked => { Api.cmd("unreadable-retry-all", ""); } }
+    }
+    Note { text: Tr.t(Prefs.unreadable.length > 0 ? "unreadable.hint" : "unreadable.empty", Tr.rev); }
+    ListView {
+        for u in Prefs.unreadable: HorizontalLayout {
+            height: 52px;
+            padding-right: 12px;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { text: u.name; color: Theme.text; overflow: elide; }
+                Note { text: u.path; wrap: no-wrap; overflow: elide; }
+                Note { text: u.info; wrap: no-wrap; overflow: elide; }
+            }
+            VerticalLayout { alignment: center; Btn { text: Tr.t("unreadable.copy", Tr.rev); clicked => { Api.cmd("unreadable-copy", u.path); } } }
+            VerticalLayout { alignment: center; Btn { text: Tr.t("unreadable.retry", Tr.rev); clicked => { Api.cmd("unreadable-retry", u.id); } } }
+        }
+    }
+}
+
+export component AboutView inherits VerticalLayout {
+    spacing: 4px;
+    Text { text: "fxmp"; color: Theme.text; font-size: 20px; font-weight: 600; }
+    Note { text: Tr.t("about.long_name", Tr.rev); }
+    Note { text: Prefs.version; }
+    Note { text: Prefs.build; }
+    Note { text: Prefs.usage; }
+    // Slint's royalty-free licence asks for this line.
+    Note { text: "Made with Slint"; }
+    HorizontalLayout {
+        alignment: start;
+        padding-top: 4px;
+        padding-bottom: 8px;
+        Btn { text: Tr.t("about.github", Tr.rev); clicked => { Api.cmd("github", ""); } }
+    }
+    Text { text: Tr.t("about.licenses", Tr.rev); color: Theme.text; font-weight: 600; }
+    ListView { for line in Prefs.licenses: Text { height: 15px; text: line; color: Theme.muted; font-size: 11px; } }
+}

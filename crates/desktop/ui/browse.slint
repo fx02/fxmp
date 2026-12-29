@@ -1,0 +1,191 @@
+// The Genres, Playlist and Artists views.
+import { LineEdit, ListView, CheckBox, ComboBox } from "std-widgets.slint";
+import { Theme, Tr, Api, Btn, Note } from "common.slint";
+
+export struct GenreItem { heading: bool, key: string, name: string, count: string, checked: bool }
+export struct TrackItem { ready: bool, index: int, id: string, label: string, time: string, played: bool, current: bool, manual: bool }
+// kind: 0 artist, 1 album, 2 track of an album, 3 heading, 4 found song
+export struct ArtistItem { kind: int, text: string, artist: string, album: string, id: string, open: bool, time: string }
+
+export global Browse {
+    in property <[GenreItem]> genres;
+    in property <string> genre-note;
+    in property <int> checked;
+    in property <string> play-selected;
+    in property <string> add-selected;
+    in property <bool> asks-scan;
+    in property <[TrackItem]> tracks;
+    // The list scrolls to `show-index` whenever `show-rev` changes.
+    in property <int> show-index;
+    in property <int> show-rev;
+    in property <string> playlist-title;
+    in property <string> playlist-count;
+    in property <string> playlist-note;
+    in property <bool> filtered;
+    in property <[string]> filter-genres;
+    in-out property <int> filter-genre;
+    in property <[string]> years-from;
+    in property <[string]> years-to;
+    in-out property <int> year-from;
+    in-out property <int> year-to;
+    in-out property <bool> unknown-year;
+    in property <[ArtistItem]> artists;
+    in property <string> artist-note;
+}
+
+component Row inherits Rectangle {
+    in property <bool> on;
+    height: 30px;
+    background: root.on ? Theme.accent-soft : transparent;
+}
+
+export component GenresView inherits VerticalLayout {
+    spacing: 8px;
+    LineEdit { placeholder-text: Tr.t("genres.filter", Tr.rev); edited(text) => { Api.cmd("genre-filter", text); } }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Btn { text: Browse.play-selected; enabled: Browse.checked > 0; clicked => { Api.cmd("genres-play", ""); } }
+        Btn { text: Browse.add-selected; enabled: Browse.checked > 0; tip: Tr.t("genres.add_selected_title", Tr.rev); clicked => { Api.cmd("genres-add", ""); } }
+        Btn { text: Tr.t("genres.all", Tr.rev); clicked => { Api.cmd("play-all", ""); } }
+    }
+    if Browse.genre-note != "": Note { text: Browse.genre-note; }
+    if Browse.asks-scan: HorizontalLayout { alignment: start; Btn { text: Tr.t("settings.refresh", Tr.rev); clicked => { Api.cmd("scan", ""); } } }
+    ListView {
+        for g in Browse.genres: Row {
+            if g.heading: Text { x: 8px; text: g.name; color: Theme.muted; font-size: 12px; font-weight: 600; }
+            if !g.heading: ContextMenuArea {
+                Menu {
+                    MenuItem { title: Tr.t("genres.add_to_playlist", Tr.rev); activated => { Api.cmd("genre-add", g.key); } }
+                    MenuItem { title: Tr.t("genres.merge_into", Tr.rev); activated => { Api.cmd("genre-merge", g.key); } }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 12px;
+                    spacing: 6px;
+                    CheckBox { checked: g.checked; accessible-label: Tr.t("genres.select", Tr.rev) + ": " + g.name; toggled => { Api.cmd("genre-check", g.key); } }
+                    touch := TouchArea {
+                        mouse-cursor: pointer;
+                        accessible-role: button;
+                        accessible-label: g.name;
+                        accessible-action-default => { Api.cmd("genre-play", g.key); }
+                        clicked => { Api.cmd("genre-play", g.key); }
+                        HorizontalLayout {
+                            Text { text: g.name; color: touch.has-hover ? Theme.accent : Theme.text; vertical-alignment: center; overflow: elide; }
+                            Text { text: g.count; color: Theme.muted; vertical-alignment: center; horizontal-alignment: right; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component PlaylistView inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 6px;
+        LineEdit { placeholder-text: Tr.t("playlist.filter", Tr.rev); edited(text) => { Api.cmd("playlist-filter", text); } }
+        Btn { icon: "M8 1 V4 M8 12 V15 M1 8 H4 M12 8 H15 M8 5 A3 3 0 1 1 7.99 5"; tip: Tr.t("playlist.show_current", Tr.rev); clicked => { Api.cmd("playlist-current", ""); } }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        ComboBox { min-width: 90px; preferred-width: 180px; model: Browse.filter-genres; current-index <=> Browse.filter-genre; selected => { Api.cmd("playlist-facets", ""); } }
+        ComboBox { min-width: 60px; preferred-width: 105px; horizontal-stretch: 0; model: Browse.years-from; current-index <=> Browse.year-from; accessible-label: Tr.t("playlist.year_from", Tr.rev); selected => { Api.cmd("playlist-facets", ""); } }
+        ComboBox { min-width: 60px; preferred-width: 105px; horizontal-stretch: 0; model: Browse.years-to; current-index <=> Browse.year-to; accessible-label: Tr.t("playlist.year_to", Tr.rev); selected => { Api.cmd("playlist-facets", ""); } }
+        CheckBox { text: Tr.t("playlist.unknown_year", Tr.rev); checked <=> Browse.unknown-year; toggled => { Api.cmd("playlist-facets", ""); } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: Browse.playlist-title; color: Theme.text; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
+        Text { text: Browse.playlist-count; color: Theme.muted; }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Btn { text: Tr.t("playlist.randomize", Tr.rev); tip: Tr.t("playlist.randomize_title", Tr.rev); clicked => { Api.cmd("playlist-randomize", ""); } }
+        Btn { text: Tr.t("playlist.play_filtered", Tr.rev); enabled: Browse.filtered; clicked => { Api.cmd("playlist-play-filtered", ""); } }
+        Btn { text: Tr.t("playlist.export", Tr.rev); clicked => { Api.cmd("playlist-export", ""); } }
+        Btn { text: Tr.t("playlist.new", Tr.rev); clicked => { Api.cmd("playlist-new", ""); } }
+    }
+    if Browse.playlist-note != "": Note { text: Browse.playlist-note; }
+    list := ListView {
+        for r in Browse.tracks: Row {
+            on: r.current;
+            ContextMenuArea {
+                enabled: r.ready;
+                Menu {
+                    MenuItem { title: Tr.t("menu.play_track", Tr.rev); activated => { Api.cmd("row-play", r.index + ":" + r.id); } }
+                    MenuItem { title: Tr.t("playlist.move_up", Tr.rev); activated => { Api.cmd("row-up", r.index + ":" + r.id); } }
+                    MenuItem { title: Tr.t("playlist.move_down", Tr.rev); activated => { Api.cmd("row-down", r.index + ":" + r.id); } }
+                    MenuItem { title: Tr.t("playlist.remove", Tr.rev); activated => { Api.cmd("row-remove", r.index + ":" + r.id); } }
+                }
+                row := TouchArea {
+                    accessible-role: button;
+                    accessible-label: r.label;
+                    accessible-action-default => { Api.cmd("row-play", r.index + ":" + r.id); }
+                    double-clicked => { Api.cmd("row-play", r.index + ":" + r.id); }
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        Text { text: (r.manual ? "+ " : "") + r.label; color: r.current ? Theme.accent : r.played ? Theme.muted : Theme.text; font-weight: r.current ? 600 : 400; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        Text { text: r.time; color: Theme.muted; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+    property <int> asked: Browse.show-rev;
+    changed asked => { list.content-y = max(min(0px, list.visible-height - list.content-height), min(0px, -Browse.show-index * 30px + list.visible-height / 2)); }
+}
+
+component ArtistLine inherits TouchArea {
+    in property <ArtistItem> item;
+    accessible-role: button;
+    accessible-label: root.item.text;
+    accessible-action-default => { root.clicked(); root.double-clicked(); }
+    Rectangle { background: root.has-hover ? Theme.hover : transparent; }
+    HorizontalLayout {
+        padding-left: root.item.kind == 0 || root.item.kind == 4 ? 8px : root.item.kind == 1 ? 24px : 42px;
+        padding-right: 12px;
+        spacing: 8px;
+        if root.item.kind < 2: Text { width: 10px; text: root.item.open ? "▾" : "▸"; color: Theme.muted; vertical-alignment: center; }
+        Text { text: root.item.text; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Text { text: root.item.time; color: Theme.muted; vertical-alignment: center; }
+    }
+}
+
+export component ArtistsView inherits VerticalLayout {
+    spacing: 8px;
+    LineEdit { placeholder-text: Tr.t("artists.search", Tr.rev); edited(text) => { Api.cmd("artist-filter", text); } }
+    if Browse.artist-note != "": Note { text: Browse.artist-note; }
+    ListView {
+        for a[i] in Browse.artists: Row {
+            if a.kind == 3: Text { x: 8px; text: a.text; color: Theme.muted; font-size: 12px; font-weight: 600; }
+            if a.kind == 0: ContextMenuArea {
+                Menu { MenuItem { title: Tr.t("menu.lookup_artist", Tr.rev); activated => { Api.cmd("artist-lookup", a.artist); } } }
+                ArtistLine { item: a; clicked => { Api.cmd("artist-open", i); } }
+            }
+            if a.kind == 1: ContextMenuArea {
+                Menu {
+                    MenuItem { title: Tr.t("menu.play_album", Tr.rev); activated => { Api.cmd("album-play", i); } }
+                    MenuItem { title: Tr.t("menu.play_next", Tr.rev); activated => { Api.cmd("album-next", i); } }
+                    MenuItem { title: Tr.t("menu.add_to_end", Tr.rev); activated => { Api.cmd("album-end", i); } }
+                }
+                ArtistLine { item: a; clicked => { Api.cmd("artist-open", i); } double-clicked => { Api.cmd("album-play", i); } }
+            }
+            if a.kind == 2 || a.kind == 4: ContextMenuArea {
+                Menu {
+                    MenuItem { title: Tr.t("menu.play_track", Tr.rev); activated => { Api.cmd("song-play", i); } }
+                    MenuItem { title: Tr.t("menu.play_next", Tr.rev); activated => { Api.cmd("song-next", i); } }
+                    MenuItem { title: Tr.t("menu.add_to_end", Tr.rev); activated => { Api.cmd("song-end", i); } }
+                    MenuSeparator { }
+                    MenuItem { title: Tr.t("menu.copy_song", Tr.rev); activated => { Api.cmd("song-copy", i); } }
+                    MenuItem { title: Tr.t("menu.lookup_on", Tr.rev) + "…"; activated => { Api.cmd("song-lookup", i); } }
+                }
+                ArtistLine { item: a; double-clicked => { Api.cmd("song-play", i); } }
+            }
+        }
+    }
+}

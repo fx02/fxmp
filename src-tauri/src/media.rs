@@ -14,6 +14,7 @@ use crate::commands::spawn_action;
 use crate::state::{self, lock, NowPlaying};
 use crate::tray::show_main_window;
 use fxmp_app::api::{next_now, pause_now, play_pause_now, previous_now};
+use fxmp_app::notification::notification_text;
 
 thread_local! {
     /// Lives on the main thread: Now Playing is only ever updated from there.
@@ -145,50 +146,5 @@ fn notify_track(app: &AppHandle, np: &NowPlaying) {
     }
     if let Err(e) = builder.show() {
         log::warn!("notification: {e}");
-    }
-}
-
-/// Notification title and body: "Artist – Title", and the year (or nothing). The
-/// notification carries no image; macOS still shows the app icon.
-pub fn notification_text(np: &NowPlaying) -> (String, String) {
-    let title = [np.artist.trim(), np.title.trim()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" – ");
-    (title, np.year.map(|y| y.to_string()).unwrap_or_default())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn np(artist: &str, title: &str, year: Option<u16>) -> NowPlaying {
-        NowPlaying {
-            duration_ms: None,
-            id: 1,
-            artist: artist.into(),
-            title: title.into(),
-            album: "Album".into(),
-            year,
-            genre_display: String::new(),
-            paused: false,
-        }
-    }
-
-    #[test]
-    fn notification_is_artist_and_title_with_the_year_as_body() {
-        let (title, body) = notification_text(&np("Artist", "Song", Some(1991)));
-        assert_eq!(title, "Artist – Song");
-        assert_eq!(body, "1991");
-    }
-
-    #[test]
-    fn notification_leaves_out_missing_parts() {
-        assert_eq!(
-            notification_text(&np("Artist", "Song", None)),
-            ("Artist – Song".to_string(), String::new())
-        );
-        assert_eq!(notification_text(&np(" ", "Song", None)).0, "Song");
     }
 }
