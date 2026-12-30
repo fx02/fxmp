@@ -561,6 +561,8 @@ impl View {
                 &[("device", &q.device), ("khz", &q.khz)],
             )
         });
+        // The tip is a tooltip elsewhere; here it follows the note.
+        let text = text.map(|text| format!("{text} {}", t("audio.call_quality_tip")));
         self.ui.set_call_quality(text.unwrap_or_default().into());
     }
 
