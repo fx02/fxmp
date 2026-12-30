@@ -91,6 +91,38 @@ jobs:
             portable/*.zip
           if-no-files-found: error
 
+  # The native Windows app (a test build): its window has to come up on Windows.
+  windows-native:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (toolchain set below)
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Tests
+        run: cargo test -p fxmp-desktop
+      - name: Start it and take pictures of the window
+        shell: pwsh
+        env:
+          FXMP_NATIVE_SHELL: "1"
+        run: |
+          cargo build -p fxmp-desktop
+          $env:SMP_DATA_DIR = "$env:RUNNER_TEMP\fxmp-data"
+          $env:FXMP_NATIVE_DO = "wait=5000;snap=$env:RUNNER_TEMP\start.bmp;tab=about;wait=2500;snap=$env:RUNNER_TEMP\about.bmp;quit"
+          $p = Start-Process target/debug/fxmp-native.exe -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "fxmp did not quit" }
+          if ($p.ExitCode -ne 0) { throw "fxmp ended with $($p.ExitCode)" }
+          Get-Item "$env:RUNNER_TEMP\start.bmp", "$env:RUNNER_TEMP\about.bmp"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: fxmp-windows-native-pictures
+          path: |
+            ${{ runner.temp }}/*.bmp
+            ${{ runner.temp }}/fxmp-data/logs/*.log
+
   # Only checks that the APK builds: it is unsigned (the key is not on GitHub).
   android:
     runs-on: ubuntu-latest

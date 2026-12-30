@@ -35,6 +35,16 @@ pub enum Error {
     Other(String),
 }
 
+impl Error {
+    /// The catalog's file is damaged: only [`catalog::Catalog::open_or_replace`],
+    /// at the next start, helps.
+    pub fn is_damaged_database(&self) -> bool {
+        use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+        matches!(self, Error::Db(rusqlite::Error::SqliteFailure(cause, _))
+            if matches!(cause.code, DatabaseCorrupt | NotADatabase))
+    }
+}
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Sets the flag when dropped, including while unwinding from a panic.

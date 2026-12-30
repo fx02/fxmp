@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the native Windows app (crates/desktop, no web view) on a Mac, as a
-# portable zip: a test build beside the one of scripts/build-windows.sh, which says
-# what has to be installed.
+# Builds the native Windows app (crates/desktop, no web view) on a Mac, as an
+# installer and a portable zip: test builds beside those of scripts/build-windows.sh,
+# which says what has to be installed.
 #   scripts/build-windows-native.sh [output folder, default target/windows]
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,4 +30,14 @@ echo "fxmp keeps its settings, library and log in this folder. Delete the folder
 zip="$out/fxmp-native_${version}_x64_portable.zip"
 rm -f "$zip"
 (cd "$stage" && zip -qr "$zip" fxmp-native)
-echo "== done: $zip"
+# Tauri's installer around this exe, named fxmp.exe: it takes the place of an
+# installed Tauri build, with its shortcuts, start at login and uninstaller (and the
+# other way round). It warns that the exe has no Tauri bundle type: right.
+bundle="$(mktemp -d)"
+trap 'rm -rf "$stage" "$bundle"' EXIT
+mkdir -p "$bundle/$target/release"
+cp "$exe" "$bundle/$target/release/fxmp.exe"
+CARGO_TARGET_DIR="$bundle" cargo tauri bundle --target "$target" --bundles nsis \
+  --config '{"bundle":{"windows":{"webviewInstallMode":{"type":"skip"}}}}'
+cp "$bundle/$target/release/bundle/nsis/fxmp_${version}_x64-setup.exe" "$out/fxmp-native_${version}_x64-setup.exe"
+echo "== done: $out"

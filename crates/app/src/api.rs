@@ -34,7 +34,7 @@ pub type CmdResult<T> = Result<T, String>;
 
 fn db_err(e: fxmp_core::Error) -> String {
     log::warn!("catalog: {e}");
-    i18n::tf("err.database", &[("error", &e.to_string())])
+    state::db_error_text(&i18n::current(), &e)
 }
 
 #[derive(Debug, Clone, Serialize)]

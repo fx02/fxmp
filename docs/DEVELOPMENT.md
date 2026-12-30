@@ -58,7 +58,9 @@ it needs is in the script). The `.msi` comes only from CI.
 
 `crates/desktop` is fxmp for Windows without a web view: a Slint window
 (`ui/*.slint`, drawn by the processor) over `crates/app`, as `apple/macos` is on
-macOS. `scripts/build-windows-native.sh` cross-builds it as a portable zip. It uses
+macOS. `scripts/build-windows-native.sh` cross-builds it as a
+portable zip and an installer (Tauri's, around this exe as `fxmp.exe`, so it takes the
+place of an installed Tauri build and back). It uses
 the folders, the passwords and the single-instance window of the Tauri app, so
 only one of the two runs at a time. `src/shell.rs` is the tray icon, the media keys
 and the notifications, `src/windows.rs` what only Windows has, `src/visual.rs` the

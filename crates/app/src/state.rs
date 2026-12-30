@@ -303,7 +303,10 @@ impl AppState {
         i18n::set_current(&settings.language);
         // Genre keys renamed by newer genre rules (saved with the next settings write).
         settings.last_selection = migrate_selection(&settings.last_selection);
-        let query = Catalog::open_or_replace(&catalog_path)?;
+        let (query, replaced) = Catalog::open_or_replace(&catalog_path)?;
+        if replaced {
+            host.alert(&i18n::t("database.replaced"));
+        }
         // Libraries that are off (or that the settings lost) are marked before
         // anything is read, so the restored playlist leaves their tracks out.
         if let Err(e) = query.set_disabled_libraries(&libraries_off(&settings, &query)) {
@@ -1041,13 +1044,22 @@ pub fn cancel_scan(st: &AppState, reason: Option<&str>) -> bool {
     true
 }
 
+/// Text for a failed read or write of the catalog, in `lang`. A damaged file is
+/// replaced at the next start, so that text asks for one.
+pub fn db_error_text(lang: &str, e: &fxmp_core::Error) -> String {
+    if e.is_damaged_database() {
+        return i18n::tr(lang, "err.database_damaged");
+    }
+    i18n::trf(lang, "err.database", &[("error", &e.to_string())])
+}
+
 /// Text for a failed scan, in `lang`: connection problems in the words the status
 /// uses, anything else translated around its (English) detail.
 fn scan_error_message(lang: &str, e: &fxmp_core::Error) -> String {
     match e {
         fxmp_core::Error::Source(SourceError::Auth) => i18n::tr(lang, ConnStatus::Auth.text_key()),
         fxmp_core::Error::Source(_) => i18n::tr(lang, ConnStatus::Unreachable.text_key()),
-        fxmp_core::Error::Db(_) => i18n::trf(lang, "err.database", &[("error", &e.to_string())]),
+        fxmp_core::Error::Db(_) => db_error_text(lang, e),
         other => i18n::trf(lang, "scan.failed", &[("error", &other.to_string())]),
     }
 }
@@ -1288,7 +1300,7 @@ pub fn clear_library(st: &AppState) -> Result<(), String> {
         }
         Err(e) => {
             log::warn!("clearing the library failed: {e}");
-            Err(i18n::tf("err.database", &[("error", &e.to_string())]))
+            Err(db_error_text(&i18n::current(), &e))
         }
     }
 }
@@ -1416,7 +1428,7 @@ pub fn remove_library(st: &AppState, id: LibraryId) -> Result<(), String> {
         }
         Err(e) => {
             log::warn!("deleting the tracks of library {id} failed: {e}");
-            Err(i18n::tf("err.database", &[("error", &e.to_string())]))
+            Err(db_error_text(&i18n::current(), &e))
         }
     }
 }

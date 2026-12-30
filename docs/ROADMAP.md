@@ -4,8 +4,8 @@ What the owner asked for that is not done yet. The order is not a priority.
 
 ## Later
 
-- **Native Windows app** (`crates/desktop`, since 0.2.1 as a test build): tried on a
-  real PC, then an installer, then it takes the place of the Tauri build. It has
+- **Native Windows app** (`crates/desktop`, since 0.2.1 as a test build): it has
+  an installer; once tried on a real PC it takes the place of the Tauri build. It has
   no slider and player styles, and its visualization has six effects of its own
   instead of MilkDrop's presets.
 - **Lower memory use** on Android: a native UI instead of the WebView.

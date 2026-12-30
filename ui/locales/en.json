@@ -182,6 +182,8 @@
   "tray.quit": "Quit",
   "err.command": "The command did not finish.",
   "err.database": "Library database error: {error}",
+  "err.database_damaged": "The library database is damaged. Quit fxmp and start it again: it then starts with an empty library and scans your music again.",
+  "database.replaced": "The library database was damaged. fxmp starts with an empty library and scans your music again. The playlist, bans and play history were in the damaged file, which is kept beside the new one.",
   "err.save_settings": "Cannot save settings: {error}",
   "err.autostart": "Settings saved, but start at login could not be changed.",
   "err.nothing_playing": "Nothing is playing.",

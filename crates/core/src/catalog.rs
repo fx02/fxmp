@@ -412,20 +412,28 @@ impl Catalog {
         Self::init(Connection::open(path)?)
     }
 
+    /// Fails if a page is damaged: opening reads only the first few, and a later
+    /// read would then fail instead (17 ms for 60,000 tracks).
+    fn check(self) -> Result<Self> {
+        let found: String = self
+            .conn
+            .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+        if found == "ok" {
+            return Ok(self);
+        }
+        let corrupt = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT);
+        Err(rusqlite::Error::SqliteFailure(corrupt, Some(found)).into())
+    }
+
     /// [`Catalog::open`], but a damaged file is kept as `<name>.bad-<unix time>`
     /// and an empty catalog takes its place, so the app starts and can scan again.
-    pub fn open_or_replace(path: &Path) -> Result<Self> {
-        let error = match Self::open(path) {
-            Ok(catalog) => return Ok(catalog),
-            Err(e) => e,
+    /// Also says whether that happened.
+    pub fn open_or_replace(path: &Path) -> Result<(Self, bool)> {
+        let error = match Self::open(path).and_then(Self::check) {
+            Ok(catalog) => return Ok((catalog, false)),
+            Err(e) if e.is_damaged_database() => e,
+            Err(e) => return Err(e),
         };
-        use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
-        let crate::Error::Db(rusqlite::Error::SqliteFailure(cause, _)) = &error else {
-            return Err(error);
-        };
-        if !matches!(cause.code, DatabaseCorrupt | NotADatabase) {
-            return Err(error);
-        }
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
@@ -445,7 +453,7 @@ impl Catalog {
             path.display(),
             aside.display()
         );
-        Self::open(path)
+        Ok((Self::open(path)?, true))
     }
     pub fn open_in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
@@ -1731,7 +1739,9 @@ mod tests {
         let path = dir.path().join("catalog.db");
         std::fs::write(&path, "not a database ".repeat(500)).unwrap();
         assert!(Catalog::open(&path).is_err());
-        assert!(Catalog::open_or_replace(&path).unwrap().is_empty().unwrap());
+        let (fresh, replaced) = Catalog::open_or_replace(&path).unwrap();
+        assert!(replaced && fresh.is_empty().unwrap());
+        drop(fresh);
         let kept = std::fs::read_dir(dir.path())
             .unwrap()
             .filter(|e| {
@@ -1743,11 +1753,39 @@ mod tests {
         // Another failure (here: no such folder) replaces nothing.
         assert!(Catalog::open_or_replace(&dir.path().join("no/catalog.db")).is_err());
         // A good one stays.
-        let good = Catalog::open_or_replace(&path).unwrap();
+        let (good, replaced) = Catalog::open_or_replace(&path).unwrap();
+        assert!(!replaced);
         good.upsert_track(1, "a.mp3", 1, 1, &TrackMeta::default())
             .unwrap();
         drop(good);
-        assert!(!Catalog::open_or_replace(&path).unwrap().is_empty().unwrap());
+        let (good, _) = Catalog::open_or_replace(&path).unwrap();
+        assert!(!good.is_empty().unwrap());
+    }
+
+    #[test]
+    fn damage_inside_the_file_is_found_at_the_next_start() {
+        use std::io::{Seek, SeekFrom, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("catalog.db");
+        let mut c = Catalog::open(&path).unwrap();
+        c.transaction(|c| {
+            for i in 0..5000 {
+                c.upsert_track(1, &format!("{i}.mp3"), 1, 1, &TrackMeta::default())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        drop(c);
+        let half = std::fs::metadata(&path).unwrap().len() / 2 / 4096 * 4096;
+        let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::Start(half)).unwrap();
+        file.write_all(&[0xAB; 20 * 4096]).unwrap();
+        drop(file);
+        // Opening alone does not see it; reading does.
+        let read = Catalog::open(&path).unwrap().is_empty();
+        assert!(read.unwrap_err().is_damaged_database());
+        let (fresh, replaced) = Catalog::open_or_replace(&path).unwrap();
+        assert!(replaced && fresh.is_empty().unwrap());
     }
 
     #[test]

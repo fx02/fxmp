@@ -38,6 +38,10 @@ works the same way, by dragging the old app over the new one.
 Run `fxmp_<version>_x64-setup.exe` (or the `.msi`), or unpack
 `fxmp_<version>_x64_portable.zip` anywhere (see [Portable mode](#portable-mode)).
 
+`fxmp-native_<version>_x64-setup.exe` (or its portable zip) is a test build without a
+web view. The installer replaces the installed fxmp and keeps its settings, library,
+passwords and start at login; running the other `…-setup.exe` again goes back.
+
 ### Android (8.0 and later, test builds)
 `fxmp_<version>_android.apk` runs on 64-bit and 32-bit ARM phones. Copy it to
 the phone, open it and allow the install from that source. It does what the
@@ -455,9 +459,10 @@ server's address), an **On** switch and (except the main one) **Remove**:
 
 ## Known limitations
 
-A damaged `catalog.db` is kept as `catalog.db.bad-<time>` and fxmp starts with an
-empty library, which it fills with a new scan; bans and play history stay in the
-damaged file. A crash writes its reason to the log.
+fxmp checks `catalog.db` at every start. A damaged one is kept as
+`catalog.db.bad-<time>` and fxmp says so and starts with an empty library, which it
+fills with a new scan; the playlist, bans and play history stay in the damaged
+file. Damage met while fxmp runs is reported too, and handled at the next start. A crash writes its reason to the log.
 
 Planned work is listed in [ROADMAP.md](ROADMAP.md).
 
