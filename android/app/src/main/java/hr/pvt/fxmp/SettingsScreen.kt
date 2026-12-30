@@ -3,6 +3,7 @@ package hr.pvt.fxmp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -494,8 +495,10 @@ fun AboutScreen() {
             if (usage.isNotEmpty()) Note(usage)
         }
         item {
-            TextButton({ Model.open("https://github.com/fx02/fxmp") }) { Text(Model.t("about.github")) }
-            TextButton({ showLicenses = !showLicenses }) { Text(Model.t("about.licenses")) }
+            // Lined up with the text above.
+            val flat = PaddingValues(0.dp)
+            TextButton({ Model.open("https://github.com/fx02/fxmp") }, contentPadding = flat) { Text(Model.t("about.github")) }
+            TextButton({ showLicenses = !showLicenses }, contentPadding = flat) { Text(Model.t("about.licenses")) }
         }
         if (showLicenses) items(licenses.orEmpty()) { Text(it, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
     }

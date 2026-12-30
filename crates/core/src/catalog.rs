@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rusqlite::functions::FunctionFlags;
 use rusqlite::types::Value;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
 
@@ -13,6 +14,7 @@ use crate::genre::{
     TAG_PREFIX, UNKNOWN_DISPLAY, UNKNOWN_KEY,
 };
 use crate::queue::Entry;
+use crate::search::fold;
 use crate::source::Which;
 use crate::{LibraryId, Result, TrackId};
 
@@ -239,20 +241,6 @@ fn blob_to_ids(blob: &[u8]) -> Vec<i64> {
         .collect()
 }
 
-/// `text` as a LIKE pattern matching it anywhere; a backslash escapes `%`, `_` and itself.
-fn like_contains(text: &str) -> String {
-    let mut p = String::with_capacity(text.len() + 2);
-    p.push('%');
-    for ch in text.chars() {
-        if matches!(ch, '%' | '_' | '\\') {
-            p.push('\\');
-        }
-        p.push(ch);
-    }
-    p.push('%');
-    p
-}
-
 /// Columns added to `tracks` after the first version, with their declarations. They
 /// are added (cheaply, `ADD COLUMN`) whenever missing, on every open.
 const ADDED_TRACK_COLUMNS: &[(&str, &str)] = &[
@@ -372,11 +360,10 @@ fn filter_sql(f: &TrackFilter) -> (String, Vec<Value>) {
     }
     if let Some(text) = f.text.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         sql.push_str(
-            " AND (t.artist LIKE ? ESCAPE '\\' OR t.title LIKE ? ESCAPE '\\'
-                   OR (COALESCE(t.title, '') = '' AND t.rel_path LIKE ? ESCAPE '\\'))",
+            " AND (instr(fold(t.artist), ?) OR instr(fold(t.title), ?)
+                   OR (COALESCE(t.title, '') = '' AND instr(fold(t.rel_path), ?)))",
         );
-        let pattern = like_contains(text);
-        args.extend(std::iter::repeat_n(Value::Text(pattern), 3));
+        args.extend(std::iter::repeat_n(Value::Text(fold(text)), 3));
     }
     (sql, args)
 }
@@ -461,6 +448,13 @@ impl Catalog {
 
     fn init(conn: Connection) -> Result<Self> {
         conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))?;
+        // For finding text whatever its case and accents.
+        conn.create_scalar_function(
+            "fold",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|text| fold(&text))),
+        )?;
         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;")?;
         conn.execute_batch(&format!(
             "CREATE TABLE IF NOT EXISTS tracks({TRACKS_COLUMNS});"
@@ -1201,7 +1195,7 @@ impl Catalog {
     /// start with it first, and how many there are. A song without a title goes by
     /// its file name.
     pub fn search_songs(&self, text: &str, limit: usize) -> Result<(Vec<TrackId>, usize)> {
-        use crate::search::{fold, song_matches};
+        use crate::search::song_matches;
 
         let query = fold(text);
         let words: Vec<&str> = query.split_whitespace().collect();
@@ -2705,6 +2699,7 @@ mod tests {
         let a = mk("x/a.mp3", Some("Metallica"), Some("One"), Some(1988));
         let b = mk("x/b.mp3", Some("Ritam 100%"), Some("Two_Step"), None);
         let d = mk("x/Untagged Song.mp3", None, None, Some(2001));
+        let z = mk("x/z.mp3", Some("Đorđe Čvarak"), Some("Žuta"), Some(1970));
         c.rebuild_genres().unwrap();
         let ids = |f: TrackFilter| -> Vec<TrackId> {
             let mut v = c.filtered_tracks(&f).unwrap();
@@ -2717,6 +2712,8 @@ mod tests {
         };
         assert_eq!(ids(text("metal")), [a], "artist, any case");
         assert_eq!(ids(text("one")), [a], "title");
+        assert_eq!(ids(text("mëtal")), [a], "accents do not count");
+        assert_eq!(ids(text("cvarak")), [z], "nor in the tags");
         assert_eq!(ids(text("100%")), [b], "% is literal");
         assert_eq!(ids(text("twoxstep")), Vec::<TrackId>::new(), "_ is literal");
         assert_eq!(ids(text("two_")), [b]);
@@ -2725,7 +2722,7 @@ mod tests {
             [d],
             "the file name stands in for a title"
         );
-        assert_eq!(ids(text("  ")), [a, b, d], "blank: no text filter");
+        assert_eq!(ids(text("  ")), [a, b, d, z], "blank: no text filter");
         let years = |years, unknown_year| TrackFilter {
             years,
             unknown_year,
@@ -2734,7 +2731,7 @@ mod tests {
         assert_eq!(ids(years(Some((1980, 1990)), false)), [a]);
         assert_eq!(ids(years(Some((1980, 1990)), true)), [a, b]);
         assert_eq!(ids(years(None, true)), [b], "only tracks without a year");
-        assert_eq!(ids(years(None, false)), [a, b, d]);
+        assert_eq!(ids(years(None, false)), [a, b, d, z]);
     }
 
     #[test]

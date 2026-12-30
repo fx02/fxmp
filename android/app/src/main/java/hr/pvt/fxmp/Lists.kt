@@ -55,7 +55,7 @@ import org.json.JSONObject
 
 @Composable
 fun SearchField(text: String, label: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) = OutlinedTextField(
-    text, onChange, modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(label) },
+    text, onChange, modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     leadingIcon = { Icon(Icons.search, null) },
     trailingIcon = if (text.isEmpty()) null else ({ IconAction(Icons.close, Model.t("common.cancel")) { onChange("") } }),
 )

@@ -3,7 +3,7 @@
 //! The figures follow the system's own monitor: the memory footprint and the share
 //! of one core on macOS (Activity Monitor); private memory and the share of the
 //! whole computer on Windows (Task Manager), with the WebView2 processes that draw
-//! the window. Android gives an app only its own process, not the web view's.
+//! the window.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -108,9 +108,10 @@ mod system {
     }
 
     pub fn sample() -> Option<Sample> {
-        let status = std::fs::read_to_string("/proc/self/status").ok()?;
-        let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;
-        let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+        // Its share of the memory it has in common with others: every Android app has
+        // 100 MB of the system in it. Older systems tell only the whole.
+        let kb = figure("/proc/self/smaps_rollup", "Pss:")
+            .or_else(|| figure("/proc/self/status", "VmRSS:"))?;
         // SAFETY: a zeroed out-struct of the type the call fills.
         let used = unsafe {
             let mut used: libc::rusage = std::mem::zeroed();
@@ -126,6 +127,12 @@ mod system {
             memory: kb * 1024,
             cpu: time(used.ru_utime) + time(used.ru_stime),
         })
+    }
+
+    fn figure(file: &str, name: &str) -> Option<u64> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let line = text.lines().find(|l| l.starts_with(name))?;
+        line.split_whitespace().nth(1)?.parse().ok()
     }
 }
 
