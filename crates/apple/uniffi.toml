@@ -3,3 +3,15 @@
 module_name = "FxmpCore"
 ffi_module_name = "FxmpCoreFFI"
 ffi_module_filename = "FxmpCoreFFI"
+
+# Kotlin: package hr.pvt.fxmp.core over libfxmp_apple.so.
+[bindings.kotlin]
+package_name = "hr.pvt.fxmp.core"
+cdylib_name = "fxmp_apple"
+android = true
+
+# An exception already has a `message`.
+[bindings.kotlin.rename]
+"FxmpError.Failed.message" = "text"
+"FxmpError.InvalidArgument.message" = "text"
+"FxmpError.Panic.message" = "text"

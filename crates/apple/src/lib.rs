@@ -1,4 +1,4 @@
-//! fxmp for Swift: [`FxmpCore`] is [`fxmp_app::App`] through UniFFI. Simple
+//! fxmp for Swift and Kotlin: [`FxmpCore`] is [`fxmp_app::App`] through UniFFI. Simple
 //! arguments cross as plain types; settings, libraries, genres, the playlist and
 //! the other payloads cross as JSON strings, exactly the serde payloads the web UI
 //! gets (Swift decodes them with `Codable`). Events reach Swift through
@@ -21,6 +21,9 @@ use fxmp_app::visual::Visual;
 use fxmp_app::{devdata, migrate, weblook, App, Host};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+
+#[cfg(any(target_os = "android", test))]
+mod android;
 
 uniffi::setup_scaffolding!();
 

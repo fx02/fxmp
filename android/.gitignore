@@ -1,0 +1,6 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# The core and its Kotlin interface, made by scripts/build-android.sh.
+app/generated/

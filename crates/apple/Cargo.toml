@@ -6,7 +6,8 @@ license = "MIT"
 publish = false
 
 # fxmp_app for Swift through UniFFI: the native Apple apps link the static
-# library (scripts/build-apple-core.sh builds it into FxmpCore.xcframework).
+# library (scripts/build-apple-core.sh builds it into FxmpCore.xcframework). The
+# Android app loads it as a shared one, through Kotlin (scripts/build-android.sh).
 [lib]
 name = "fxmp_apple"
 crate-type = ["staticlib", "lib"]
@@ -17,6 +18,10 @@ serde = "1"
 serde_json = "1"
 log = "0.4"
 uniffi = "0.33"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

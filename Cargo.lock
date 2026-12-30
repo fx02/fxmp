@@ -2693,7 +2693,9 @@ name = "fxmp-apple"
 version = "0.2.1"
 dependencies = [
  "fxmp-app",
+ "jni 0.21.1",
  "log",
+ "ndk-context",
  "serde",
  "serde_json",
  "tempfile",
