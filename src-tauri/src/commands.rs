@@ -423,48 +423,28 @@ pub async fn start_scan(app: AppHandle) -> CmdResult<()> {
     run(app, |_, st| api::start_scan(st)).await
 }
 
-/// Android: whether music on the phone can be read (asks for the permission if not).
-#[tauri::command(rename_all = "snake_case")]
-pub async fn music_permission(app: AppHandle) -> CmdResult<bool> {
-    #[cfg(mobile)]
-    return run(app, |app, _| crate::mobile::native::music_permission(app)).await;
-    #[cfg(desktop)]
-    {
-        let _ = app;
-        Ok(true)
-    }
-}
-
 /// "Choose folder…": the system's folder picker; `None` when cancelled.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn pick_folder(app: AppHandle, start: Option<String>) -> CmdResult<Option<String>> {
-    #[cfg(mobile)]
-    {
-        let _ = start;
-        run(app, |app, _| crate::mobile::native::pick_folder(app)).await
-    }
-    #[cfg(desktop)]
-    {
-        use tauri_plugin_dialog::DialogExt;
-        run(app, move |app, _| {
-            let mut dialog = app
-                .dialog()
-                .file()
-                .set_title(i18n::t("libraries.choose_folder_title"));
-            if let Some(dir) = start.filter(|d| std::path::Path::new(d).is_dir()) {
-                dialog = dialog.set_directory(dir);
-            }
-            // Blocks this command thread only; the dialog itself runs on the main thread.
-            let Some(chosen) = dialog.blocking_pick_folder() else {
-                return Ok(None);
-            };
-            let path = chosen
-                .into_path()
-                .map_err(|e| i18n::tf("err.folder", &[("error", &e.to_string())]))?;
-            Ok(Some(path.display().to_string()))
-        })
-        .await
-    }
+    use tauri_plugin_dialog::DialogExt;
+    run(app, move |app, _| {
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_title(i18n::t("libraries.choose_folder_title"));
+        if let Some(dir) = start.filter(|d| std::path::Path::new(d).is_dir()) {
+            dialog = dialog.set_directory(dir);
+        }
+        // Blocks this command thread only; the dialog itself runs on the main thread.
+        let Some(chosen) = dialog.blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let path = chosen
+            .into_path()
+            .map_err(|e| i18n::tf("err.folder", &[("error", &e.to_string())]))?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
 }
 
 /// Asks where to save the playlist (the system's save dialog, suggesting

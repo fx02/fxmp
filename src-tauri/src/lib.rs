@@ -1,44 +1,32 @@
 mod about;
-#[cfg(desktop)]
 mod autostart;
 mod commands;
 mod lookup;
-#[cfg(desktop)]
 mod media;
 mod mic;
-#[cfg(mobile)]
-mod mobile;
-#[cfg(mobile)]
-use mobile::{autostart, media, tray};
 mod state;
-#[cfg(desktop)]
 mod tray;
 mod visual;
 
-#[cfg(desktop)]
 use fxmp_app::tray_click;
 use fxmp_app::{connection, devdata, i18n, logfile, playlist, portable, settings};
 use tauri::Manager;
-#[cfg(desktop)]
 use tauri::WindowEvent;
 
 /// Default log filter (`RUST_LOG` overrides it). The `smb` crate is noisy at info.
 const LOG_FILTER: &str = "info,smb=warn";
 
-/// The app: `main` on desktop, the entry point Android calls on mobile.
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The app.
 pub fn run() {
     let log_sink = logfile::LogSink::default();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(LOG_FILTER))
         .target(env_logger::Target::Pipe(Box::new(log_sink.clone())))
         .init();
     logfile::log_panics();
-    #[allow(unused_mut)]
     let mut builder = tauri::Builder::default();
     // First, so a second launch exits before anything else starts. A debug build
     // with its own data folder runs beside the installed app instead of handing
     // over to it.
-    #[cfg(desktop)]
     if devdata::current().is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if !autostart::is_autostart_launch(&args) {
@@ -46,20 +34,14 @@ pub fn run() {
             }
         }));
     }
-    #[cfg(desktop)]
-    {
-        builder = builder.plugin(autostart::plugin());
-    }
     #[allow(unused_mut)]
     let mut app = builder
+        .plugin(autostart::plugin())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
-            // Before the state: the password store needs it.
-            #[cfg(mobile)]
-            app.handle().plugin(mobile::native::plugin())?;
             let log_dir = match devdata::current().or_else(portable::current) {
                 Some(dir) => Ok(dir.join("logs")),
                 None => app.path().app_log_dir(),
@@ -105,12 +87,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            #[cfg(mobile)]
-            let _ = (window, event);
             // Closing only hides the window (the music, the Dock and the tray icon
             // stay), unless "keep in the tray" is off: then it quits. Minimizing
             // is left to the system (the window goes to the Dock / taskbar).
-            #[cfg(desktop)]
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let to_tray = app
@@ -133,7 +112,6 @@ pub fn run() {
             commands::remove_library,
             commands::test_folder,
             commands::pick_folder,
-            commands::music_permission,
             commands::test_connection,
             commands::get_connection_status,
             commands::retry_connection,
@@ -259,7 +237,6 @@ fn show_for_scripts(app: &tauri::AppHandle) {
         let _ = window
             .app_handle()
             .set_activation_policy(tauri::ActivationPolicy::Accessory);
-        #[cfg(desktop)]
         {
             let _ = window.show();
             let _ = window.set_visible_on_all_workspaces(true);

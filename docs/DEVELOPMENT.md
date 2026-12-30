@@ -7,8 +7,7 @@ Building, tests and internals. Design: [specs/2026-10-24-smb-music-player-design
 ### macOS
 
 From 0.2.0 the macOS app is the native one in `apple/macos` (Swift, AppKit,
-macOS 10.13+) over the Rust core; the Tauri app is built for Windows and
-Android only. Needs Xcode and
+macOS 10.13+) over the Rust core. Needs Xcode and
 `rustup target add aarch64-apple-darwin x86_64-apple-darwin`; the Rust version
 is pinned in `rust-toolchain.toml`.
 
@@ -44,28 +43,35 @@ open -n --env FXMP_NATIVE_DATA_DIR=$(mktemp -d) \
 
 ### Android
 
-Building: JDK 17, the Android SDK with NDK 27 and the Rust Android targets
-(`cargo tauri android init` installs them), then `scripts/build-android.sh`. It
-signs with a key kept outside the repository (`FXMP_ANDROID_KEYS`, see the
+`android/` is the native app (Kotlin, Jetpack Compose) over `crates/apple`, whose
+UniFFI interface it shares with the Mac app; what only Android needs of the core
+(passwords sealed by the Keystore) is in `crates/apple/src/android.rs`.
+
+Building: JDK 17, the Android SDK with NDK 27 and
+`rustup target add aarch64-linux-android armv7-linux-androideabi`, then
+
+```sh
+scripts/build-android.sh --debug   # hr.pvt.fxmp.dev, beside the real app
+scripts/build-android.sh           # the signed release APK
+```
+
+The script builds the core, writes its Kotlin interface, the texts and the licences
+to `android/app/generated` (ignored by git), runs the Kotlin tests and Gradle. After a
+change in Kotlin only, `./gradlew assembleDebug` in `android/` is enough. A release is
+signed with a key kept outside the repository (`FXMP_ANDROID_KEYS`, see the
 script); an update must be signed with the same key.
 
-### Windows, on a Mac
+### Windows
 
-`scripts/build-windows.sh` cross-builds the installer and the portable zip (what
-it needs is in the script). The `.msi` comes only from CI.
+`crates/desktop` is fxmp for Windows: a Slint window (`ui/*.slint`, drawn by the
+processor) over `crates/app`, as `apple/macos` is on macOS. `src/shell.rs` is the tray
+icon, the media keys and the notifications, `src/windows.rs` what only Windows has,
+`src/visual.rs` the visualization. Slint is used under its royalty-free licence, which
+asks for the `AboutSlint` widget in About.
 
-### The native Windows app (a test build)
-
-`crates/desktop` is fxmp for Windows without a web view: a Slint window
-(`ui/*.slint`, drawn by the processor) over `crates/app`, as `apple/macos` is on
-macOS. `scripts/build-windows-native.sh` cross-builds it as a
-portable zip and an installer (Tauri's, around this exe as `fxmp.exe`, so it takes the
-place of an installed Tauri build and back). It uses
-the folders, the passwords and the single-instance window of the Tauri app, so
-only one of the two runs at a time. `src/shell.rs` is the tray icon, the media keys
-and the notifications, `src/windows.rs` what only Windows has, `src/visual.rs` the
-visualization. Slint is used under its royalty-free licence, which asks for the
-`AboutSlint` widget in About.
+`scripts/build-windows.sh` cross-builds the installer and the portable zip on a Mac (what
+it needs is in the script). The installer is Tauri's, around this exe as `fxmp.exe`, so
+it takes the place of an installed earlier app. The `.msi` comes only from CI.
 
 It also runs on a Mac, in a debug build with a data folder of its own:
 
@@ -77,6 +83,13 @@ SMP_DATA_DIR=/tmp/fxmp-dev cargo run -p fxmp-desktop
 `FXMP_NATIVE_DO="wait=2000;tab=settings;snap=/tmp/a.bmp;quit"` runs commands and
 takes pictures of the window (`src/debug_script.rs`).
 
+### The web view app
+
+`src-tauri` and `ui` are the earlier Windows app (Tauri). It stays until the native one
+has proved itself on real PCs: `scripts/build-windows-webview.sh` builds it as
+`fxmp-webview_…`. It uses the same folders, passwords and single-instance window, so
+only one of the two runs at a time.
+
 ### Release
 
 1. Set the version in `src-tauri/tauri.conf.json` and the crates' `Cargo.toml`;
@@ -86,7 +99,7 @@ takes pictures of the window (`src/debug_script.rs`).
    `ui/third-party-licenses.txt` (About shows it).
 3. Run the tests (below), then build from the commit to be released:
    `scripts/package-macos.sh`, `scripts/build-windows.sh`,
-   `scripts/build-android.sh`. All three keep the builder's home folder out of
+   `scripts/build-windows-webview.sh`, `scripts/build-android.sh`. They keep the builder's home folder out of
    the binaries (`scripts/rustc-remap.sh`).
 4. Try each build: it starts, connects, plays.
 5. Check that nothing private is in the changes: keys, passwords, addresses.
@@ -99,8 +112,11 @@ takes pictures of the window (`src/debug_script.rs`).
 
 The player's samples are taken from the mix before the volume by a lock-free
 ring (`crates/core/src/audio/tap.rs`), which costs one atomic read when nobody
-looks. The macOS app draws with Metal ([APPLE-NATIVE.md](APPLE-NATIVE.md));
-Windows and Android use Butterchurn in the page:
+looks. The macOS app draws with Metal ([APPLE-NATIVE.md](APPLE-NATIVE.md)), the
+Windows app on the processor (`crates/desktop/src/visual.rs`). Android draws the Mac's
+effects with OpenGL ES 3: `visual.glsl` in `android/app/src/main/assets` is a port of
+`apple/macos/Resources/visual.metal`, so a change to an effect goes into both. The web
+view app uses Butterchurn in the page:
 
 - `ui/vendor/butterchurn/` holds Butterchurn 2.6.7 and its presets 2.4.7 as
   published on npm, with their licences and checksums (its README says how to
@@ -173,8 +189,10 @@ SMP_DATA_DIR=$(mktemp -d) SMP_MIGRATE_FROM=/path/to/a/copy cargo run -p fxmp
 ```
 CI (`.github/workflows/build.yml`, on push to `main` and `feat/**` branches,
 and manually) runs the tests and builds the native macOS app's `.dmg`
-(`scripts/package-macos.sh`) and the Windows `.msi`/`.exe` as artifacts. Every action is pinned by commit SHA.
-An Android job checks that the APK builds (unsigned, no artifact).
+(`scripts/package-macos.sh`) and the native Windows `.msi`, setup `.exe` and portable zip as artifacts, after it
+started the Windows app and took pictures of its window (an artifact too). Every action is pinned by commit SHA.
+An Android job runs the Kotlin tests and checks that the APK builds (a debug build,
+no artifact).
 
 ## SMB client
 

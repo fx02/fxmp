@@ -65,13 +65,6 @@ fn stream(app: &AppHandle, window: &WebviewWindow, samples: &Channel<Response>, 
     }
 }
 
-/// Android: the page itself knows when it is out of sight.
-#[cfg(mobile)]
-fn in_sight(_: &WebviewWindow) -> bool {
-    true
-}
-
-#[cfg(desktop)]
 fn in_sight(window: &WebviewWindow) -> bool {
     window.is_visible().unwrap_or(true)
         && !window.is_minimized().unwrap_or(false)
@@ -121,22 +114,12 @@ fn covered(window: &WebviewWindow) -> bool {
     true
 }
 
-/// The picture over the whole screen, or back in its view. On Android the system
-/// bars go and the screen stays on.
+/// The picture over the whole screen, or back in its view.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn visual_fullscreen(app: AppHandle, window: WebviewWindow, on: bool) -> CmdResult<()> {
-    #[cfg(desktop)]
-    {
-        let _ = app;
-        // The page fills the window anyway; that is enough for a script's picture.
-        if crate::debug_edge() {
-            return Ok(());
-        }
-        window.set_fullscreen(on).map_err(|e| e.to_string())
+pub async fn visual_fullscreen(window: WebviewWindow, on: bool) -> CmdResult<()> {
+    // The page fills the window anyway; that is enough for a script's picture.
+    if crate::debug_edge() {
+        return Ok(());
     }
-    #[cfg(mobile)]
-    {
-        let _ = window;
-        crate::mobile::native::immersive(&app, on)
-    }
+    window.set_fullscreen(on).map_err(|e| e.to_string())
 }

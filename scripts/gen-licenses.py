@@ -17,8 +17,8 @@ BUILDS = [
     ("fxmp-apple", "x86_64-apple-darwin"),
     ("fxmp", "x86_64-pc-windows-msvc"),
     ("fxmp-desktop", "x86_64-pc-windows-msvc"),
-    ("fxmp", "aarch64-linux-android"),
-    ("fxmp", "armv7-linux-androideabi"),
+    ("fxmp-apple", "aarch64-linux-android"),
+    ("fxmp-apple", "armv7-linux-androideabi"),
 ]
 LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|unlicense)", re.I)
 
@@ -58,8 +58,8 @@ for key in sorted(used):
         missing[package["license"]].append(f"{label}, copyright {authors}")
 
 butterchurn = ROOT / "ui" / "vendor" / "butterchurn"
-by_text.setdefault((butterchurn / "LICENSE.butterchurn").read_text().strip(), []).append("butterchurn (MIT; Windows and Android)")
-by_text.setdefault((butterchurn / "LICENSE.butterchurn-presets").read_text().strip(), []).append("butterchurn-presets (MIT; Windows and Android)")
+by_text.setdefault((butterchurn / "LICENSE.butterchurn").read_text().strip(), []).append("butterchurn (MIT; the web view app for Windows)")
+by_text.setdefault((butterchurn / "LICENSE.butterchurn-presets").read_text().strip(), []).append("butterchurn-presets (MIT; the web view app for Windows)")
 
 
 def standard(start, needed):
@@ -109,7 +109,7 @@ for licence, names in sorted(missing.items()):
     else:
         raise SystemExit(f"{licence}: no text for {names}; add it here")
     by_text.setdefault(text, []).extend(names)
-by_text[apache] += ["AndroidX, Material Components and Kotlin libraries (Apache-2.0; Android)",
+by_text[apache] += ["AndroidX with Jetpack Compose, Kotlin libraries and JNA (Apache-2.0; Android)",
                     "Swift runtime libraries (Apache-2.0 with the Runtime Library Exception; macOS)"]
 
 line = "=" * 78

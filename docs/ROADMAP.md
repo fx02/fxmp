@@ -4,16 +4,15 @@ What the owner asked for that is not done yet. The order is not a priority.
 
 ## Later
 
-- **Native Windows app** (`crates/desktop`, since 0.2.1 as a test build): it has
-  an installer; once tried on a real PC it takes the place of the Tauri build. It has
-  no slider and player styles, and its visualization has six effects of its own
-  instead of MilkDrop's presets.
-- **Lower memory use** on Android: a native UI instead of the WebView.
+- **The web view app goes** (`src-tauri`, `ui`) once the native Windows app has proved
+  itself on real PCs. The native one has no slider and player styles, and its
+  visualization has six effects of its own instead of MilkDrop's presets.
 - **A web version** hosted on Debian.
 
 ## Planned: Linux (Fedora, Arch, Debian, RHEL)
 
-Tauri builds for Linux as is; the work is packaging and the desktop parts.
+The Tauri app builds for Linux as is, and the native Windows window (Slint) may too;
+the work is packaging and the desktop parts.
 - **Packages:** `.deb` (Debian, Ubuntu), `.rpm` (Fedora, RHEL), an AppImage
   (any distribution, also Arch), and a `PKGBUILD` for the AUR. CI builds them
   on an Ubuntu runner.
@@ -36,7 +35,7 @@ Preparation and decisions: [APPLE-NATIVE.md](APPLE-NATIVE.md).
 
 ## Planned: iOS (iPhone, iPad)
 
-Tauri builds for iOS; the Android work (`src/mobile`) is the model.
+A UIKit app over the core, like the Mac one; the Android app is the model for the views.
 - **Needs:** a Mac with Xcode and an Apple Developer Program membership
   (99 USD a year) to put the app on a phone for longer than 7 days.
 - **Code:** background playback (the `audio` background mode and an
@@ -48,6 +47,8 @@ Tauri builds for iOS; the Android work (`src/mobile`) is the model.
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Native Android and Windows apps** (2026-12-30, 0.2.1): fxmp has no web view on any system now. The Android app is written in Kotlin with Jetpack Compose over the same Rust core and draws the Mac's eight effects with OpenGL ES 3; the APK went from 34 to 19 MB and the memory in the emulator from about 130 MB (with the web view's own process) to 52 MB. Installed over the earlier app it keeps the settings, library and passwords. The Windows app (`crates/desktop`) is now the main one; the earlier one stays available as `fxmp-webview_…`.
+- **The playlist's filter ignores accents** (2026-12-30, 0.2.1), as the search in Artists does.
 - **Music on the phone** (2026-12-30, 0.2.1, Android): Settings → Libraries → Add local folder… asks for the permission to read music and for a folder in the phone's storage or on its memory card; the permission is asked for again if Android took it back.
 - **Find a song** (2026-12-29, 0.2.1): the search in Artists also finds songs in the whole library, by the words of the title and the artist, without regard to accents or case (about 40 ms for 60,000 songs). They are listed below the artists, at most 100, and play or go into the playlist like any track.
 - **"Call quality" note** (2026-12-29, 0.2.1): while the output device runs below 32 kHz (a headset a call app uses, or left that way) the player says so, naming the device and the rate; the tooltip says what to do.

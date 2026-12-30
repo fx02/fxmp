@@ -1,12 +1,13 @@
 # fxmp
 
 Plays your music collection straight from a network share or a local folder,
-shuffled by genre. For macOS and Windows, with a test build for Android.
+shuffled by genre. Native apps for macOS, Windows and Android.
 
 <img src="docs/screenshots/visual-galaxy.png" alt="fxmp with the Galaxy visualization" width="560">
 
 ## What's new in 0.2.1
 
+- **Native on Windows and Android**: no web view, smaller and lighter.
 - **Find a song**: one search for artists and songs in the whole library.
 - **Music on the phone** (Android): plays from the phone's own folders too.
 - **Call quality note**: says when a headset plays at phone quality.

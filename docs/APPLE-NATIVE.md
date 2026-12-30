@@ -9,8 +9,7 @@ keys, the mini player, slider styles, player looks, the microphone settings,
 lookups); the iOS app is not started (decided 2026-12-22). From 0.2.0 the
 native app replaces the Tauri app on macOS (decided 2026-12-24): it takes over
 its bundle id, data, keychain service, log and login item (see "Identity and
-data"), and CI builds its disk image; the Tauri app stays for Windows and
-Android.
+data"), and CI builds its disk image.
 
 ## Goal
 

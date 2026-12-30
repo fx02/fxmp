@@ -63,23 +63,13 @@ impl fxmp_app::Host for TauriHost {
 pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dirs = app.clone();
     #[allow(unused_mut)]
-    let mut platform = Platform {
+    let platform = Platform {
         default_dirs: Box::new(move || {
             Ok((dirs.path().app_config_dir()?, dirs.path().app_data_dir()?))
         }),
         credentials: None,
         fixed_dirs: false,
     };
-    #[cfg(mobile)]
-    {
-        let handle = app.clone();
-        platform.credentials = Some(Box::new(move |data_dir| {
-            Arc::new(crate::mobile::native::KeystoreStore::new(
-                &handle,
-                data_dir.join("passwords.json"),
-            ))
-        }));
-    }
     let st = AppState::init(Arc::new(TauriHost(app.clone())), platform)?;
     app.manage(st);
     Ok(())

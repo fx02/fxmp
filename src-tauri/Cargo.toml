@@ -8,9 +8,7 @@ license = "MIT"
 tauri-build = { version = "2", features = [] }
 
 [lib]
-# A library too: Android loads the app as a shared library.
 name = "fxmp_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
 fxmp-core = { path = "../crates/core" }
@@ -25,9 +23,6 @@ tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
-
-# Desktop only: the tray, start at login, one instance, media keys.
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 souvlaki = "0.8.3"

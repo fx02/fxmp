@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Builds the older Windows app with a web view (src-tauri and ui), the way back if
+# the native one fails on some PC. scripts/build-windows.sh says what it needs.
+#   scripts/build-windows-webview.sh [output folder, default target/windows]
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+out="${1:-$root/target/windows}"
+version="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)"
+export PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$HOME/.cargo/bin:$PATH"
+export RUSTC_WRAPPER="$root/scripts/rustc-remap.sh"
+target=x86_64-pc-windows-msvc
+cargo tauri build --runner cargo-xwin --target "$target" --bundles nsis
+release="$root/target/$target/release"
+scripts/check-private-paths.sh "$release/fxmp.exe"
+mkdir -p "$out"
+cp "$release/bundle/nsis/fxmp_${version}_x64-setup.exe" "$out/fxmp-webview_${version}_x64-setup.exe"
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+mkdir -p "$stage/fxmp/fxmp-data"
+cp "$release/fxmp.exe" "$stage/fxmp/"
+# A file, so the zip keeps the folder.
+echo "fxmp keeps its settings, library and log in this folder. Delete the folder to use the installed app's data instead." > "$stage/fxmp/fxmp-data/README.txt"
+zip="$out/fxmp-webview_${version}_x64_portable.zip"
+rm -f "$zip"
+(cd "$stage" && zip -qr "$zip" fxmp)
+echo "== done: $out"

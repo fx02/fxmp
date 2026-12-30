@@ -2693,12 +2693,6 @@ async function init() {
     renderSettings(settings);
   }
   await loadLibraries();
-  if (MOBILE && settings && settings.libraries.some((l) => l.enabled && l.source.type === "local")) {
-    run("music_permission").then((granted) => {
-      if (granted === false) toast(t("err.music_permission"));
-    });
-  }
-  // A tab the user already picked while starting up stays.
   if (!state.tab) showTab(state.configured ? (MOBILE ? "home" : "genres") : "settings");
 
   const [status, scan, np, position, quality] = await Promise.all([

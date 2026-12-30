@@ -8,8 +8,7 @@ fxmp plays MP3, FLAC and OGG Vorbis files.
 
 ### macOS 10.13+ (Apple Silicon and Intel)
 From version 0.2.0 fxmp for macOS is a native app (Swift and AppKit, no web
-view), which runs on macOS 10.13 High Sierra and later; the Windows and Android
-apps stay as they are.
+view), which runs on macOS 10.13 High Sierra and later.
 
 1. Download the `.dmg` (`fxmp_<version>_universal.dmg`), open it and
    drag the app into `Applications`.
@@ -38,18 +37,22 @@ works the same way, by dragging the old app over the new one.
 Run `fxmp_<version>_x64-setup.exe` (or the `.msi`), or unpack
 `fxmp_<version>_x64_portable.zip` anywhere (see [Portable mode](#portable-mode)).
 
-`fxmp-native_<version>_x64-setup.exe` (or its portable zip) is a test build without a
-web view. The installer replaces the installed fxmp and keeps its settings, library,
-passwords and start at login; running the other `…-setup.exe` again goes back.
+From version 0.2.1 fxmp for Windows is a native app without a web view. The installer
+replaces the earlier fxmp and keeps its settings, library, passwords and start at
+login. If the new app does not work on some PC, `fxmp-webview_<version>_x64-setup.exe`
+is the earlier one of the same version; it goes over the new one the same way.
 
-### Android (8.0 and later, test builds)
+### Android (8.0 and later)
 `fxmp_<version>_android.apk` runs on 64-bit and 32-bit ARM phones. Copy it to
-the phone, open it and allow the install from that source. It does what the
-desktop app does with SMB libraries; what only a desktop has is left out (tray,
-mini player, start at login, microphone, output device).
-The phone shows the player alone, over the whole screen; the gear next to the
-player buttons opens the other views (Genres, Playlist, Artists, Visualization,
-Unreadable, Settings, About), and the phone's Back button returns to the player.
+the phone, open it and allow the install from that source. From version 0.2.1 it
+is a native app without a web view; installed over an earlier one it keeps the
+settings, library and passwords. It does what the desktop app does with SMB
+libraries; what only a desktop has is left out (tray, mini player, start at
+login, microphone, output device).
+It opens with the player over the whole screen; the menu at the top right has the
+other views (Genres, Playlist, Artists, Visualization, Unreadable, Settings,
+About), and the phone's Back button returns to the player. A long press on a
+row, or its ⋮ button, opens the menu a right click opens on a computer.
 
 - **Music on the phone:** Settings → Libraries → Add local folder… asks for the
   permission to read music, then for a folder in the phone's storage or on its
@@ -72,8 +75,8 @@ Unreadable, Settings, About), and the phone's Back button returns to the player.
 | Settings (`settings.json`) | `~/Library/Application Support/hr.pvt.fxmp/` | `%APPDATA%\hr.pvt.fxmp\` |
 | Library, playlist, bans, play history (`catalog.db`, with `catalog.db-wal`/`-shm`) | the same folder | the same folder |
 | Passwords | keychain, service `fxmp` | Credential Manager (Windows credentials), service `fxmp` |
-| Slider style and player look | `look.json` in the settings folder | the window cache below |
-| Window cache (WebView) | none (0.1.x used `~/Library/WebKit/hr.pvt.fxmp/` and `~/Library/Caches/hr.pvt.fxmp/`; the look is read from there once, then they can be deleted) | `%LOCALAPPDATA%\hr.pvt.fxmp\` |
+| Slider style and player look | `look.json` in the settings folder | – |
+| Window cache (WebView) | none (0.1.x used `~/Library/WebKit/hr.pvt.fxmp/` and `~/Library/Caches/hr.pvt.fxmp/`; the look is read from there once, then they can be deleted) | none (up to 0.2.0: `%LOCALAPPDATA%\hr.pvt.fxmp\EBWebView`, which can be deleted) |
 | Log (`fxmp.log`, the previous one `fxmp.old.log`; a new file every 2 MB, so at most about 4 MB) | `~/Library/Logs/hr.pvt.fxmp/` (also in Console.app → Log Reports) | `%LOCALAPPDATA%\hr.pvt.fxmp\logs\` |
 | Start at login | `~/Library/LaunchAgents/fxmp.plist` | the registry's Run key |
 
@@ -86,7 +89,7 @@ the log then also shows in the Terminal).
 Windows only (the macOS app always uses the folders above).
 Put a folder named `fxmp-data` beside the app and fxmp keeps its settings,
 library, playlist and log there instead of in the folders above: beside
-`fxmp.exe` or `fxmp-native.exe` (the `fxmp_…_portable.zip` build comes with it, and the
+`fxmp.exe` (the `fxmp_…_portable.zip` build comes with it, and the
 `…-setup.exe` installer offers it at the end: answer **Yes** to "Portable
 installation?", after picking the folder, e.g. on a USB stick). A copy on a USB
 stick or in any folder then carries its own data, and the catalog works on any
@@ -94,7 +97,6 @@ computer that reaches the same shares.
 
 - Passwords stay in each computer's Credential Manager: on a new computer,
   enter them once in Settings. They are never written to the folder.
-- The window cache (WebView) still goes to the system folder in the table above.
 - "Start at login" registers the copy where it is now; turn it off before moving
   the copy.
 - Delete or rename `fxmp-data` to go back to the normal folders.
@@ -105,8 +107,8 @@ keeps everything in that folder instead (see
 
 ### The macOS app
 
-The guide below describes the app's window as the Windows and Android apps
-show it; the macOS app has the same views (Genres, Playlist, Artists,
+The guide below describes the app's window as the Windows app
+shows it; the macOS app has the same views (Genres, Playlist, Artists,
 Visualization, Unreadable, Settings in tabs below the player) and settings, with these
 differences:
 
@@ -328,8 +330,7 @@ server's address), an **On** switch and (except the main one) **Remove**:
 - **Look** (Settings → Playback, kept per device): **Sliders** picks how the
   position and volume sliders look (Classic, Thin with a ring, Thick bar, Split
   bar, Pill volume), each in its own colour; **Player look** colours the player
-  bar (Classic, Light, Night, Tonal). On Android the look also sizes the
-  full-screen player.
+  (Classic, Light, Night, Tonal). The Windows app has the Classic ones only.
 - The year is shown with the track wherever it appears: "Artist – Title (1991)"
   in the window, the menu bar menu and its tooltip. A track without a year in
   its tags shows none. The year comes from the date/year tag (the first
@@ -340,9 +341,9 @@ server's address), an **On** switch and (except the main one) **Remove**:
   (on a computer also ← and →) go to the previous or next effect; "Change
   every" changes it by itself every 10 s to 5 min, and can be switched off.
   60 or 30 frames a second: 30 saves power. The choices are kept on this
-  device. On macOS there are eight effects drawn with Metal (a Mac without
-  Metal shows a message instead); on Windows and Android MilkDrop's presets run
-  in Butterchurn (it needs WebGL 2). When it is not seen (another tab, a
+  device. macOS and Android have eight effects drawn by the graphics chip (a
+  device without Metal or OpenGL ES 3 shows a message instead), Windows has
+  six. When it is not seen (another tab, a
   hidden, minimized or covered window) or the music is paused, nothing is
   drawn or computed.
 - **Unreadable** tab (with the count): files that could not be played, or
