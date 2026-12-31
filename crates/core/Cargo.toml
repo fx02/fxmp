@@ -4,6 +4,11 @@ version = "0.2.1"
 edition = "2021"
 license = "MIT"
 
+[features]
+default = ["device"]
+# Sound through the system's devices. Off for the web version: no ALSA on the server.
+device = ["dep:cpal"]
+
 [dependencies]
 lofty = "0.25.4"
 # Letters without their accents (search.rs); already in the tree through url.
@@ -21,8 +26,12 @@ rubato = "0.16"
 # The visualization's spectrum; already in the tree through rubato.
 realfft = "3.5"
 ebur128 = "0.1"
-cpal = "0.18.2"
+cpal = { version = "0.18.2", optional = true }
 rtrb = "0.4.0"
 
 [dev-dependencies]
 tempfile = "3"
+
+[[example]]
+name = "play_local"
+required-features = ["device"]

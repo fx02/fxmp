@@ -68,6 +68,39 @@ row, or its ⋮ button, opens the menu a right click opens on a computer.
   the phone, and kept in the app's private data.
 - The share must be reachable from the phone (same network or VPN).
 
+### In the browser, from a Debian server (11 and later)
+
+The server reads the music and the browser plays it. Nothing else has to be
+installed: no web server, database or sound system.
+
+```sh
+sudo apt install ./fxmp-web_0.2.1_amd64.deb     # arm64 on a Raspberry Pi and the like
+sudo cat /var/lib/fxmp-web/web-password         # the password, made at installation
+```
+
+Open `http://<server>:8337` and log in as `fxmp`. Then add the music in Settings:
+an SMB server, or a folder on the server (its path is typed, for example
+`/srv/music`).
+
+- A folder must be readable by every user of the server. For one that is not:
+  `sudo systemctl edit fxmp-web`, and the group that may read it:
+  `[Service]` and below it `SupplementaryGroups=music`.
+- There is one player. Every open page shows and controls it, and one page plays
+  the sound; **Play here** moves it to another. The music waits while no page plays.
+- A skip or a seek is heard about half a second later.
+- A phone may stop the sound when its screen locks; the Android app does not.
+- To change the password, write another one into that file and restart:
+  `sudo systemctl restart fxmp-web`.
+- The connection is not encrypted, so use it in your own network. From the internet
+  only behind a web server with https; then set `FXMP_WEB_LISTEN=127.0.0.1:8337` in
+  `/etc/default/fxmp-web`, and turn off buffering of answers in that web server.
+- A newer version installs over the older one. `sudo apt remove fxmp-web` keeps the
+  settings and the library, `sudo apt purge fxmp-web` deletes them. The log:
+  `journalctl -u fxmp-web`.
+
+Not in the web version: the mini player, the choice of an output device, stepping
+aside for calls, slider and player styles.
+
 ## Where the app keeps its data
 
 | What | macOS | Windows |

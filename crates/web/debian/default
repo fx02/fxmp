@@ -1,0 +1,4 @@
+# fxmp-web: after a change, sudo systemctl restart fxmp-web
+
+# Address and port. 127.0.0.1:8337 when a web server with https stands in front.
+#FXMP_WEB_LISTEN=0.0.0.0:8337

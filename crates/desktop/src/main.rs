@@ -122,6 +122,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         default_dirs: Box::new(default_dirs),
         credentials: None,
         fixed_dirs: false,
+        sinks: None,
     };
     let app = Arc::new(App::start(Arc::new(WindowHost), platform)?);
     let view = view::View::attach(ui, app.clone());

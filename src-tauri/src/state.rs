@@ -69,6 +69,7 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }),
         credentials: None,
         fixed_dirs: false,
+        sinks: None,
     };
     let st = AppState::init(Arc::new(TauriHost(app.clone())), platform)?;
     app.manage(st);

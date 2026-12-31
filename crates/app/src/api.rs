@@ -8,7 +8,6 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use fxmp_core::audio::output::list_output_devices;
 use fxmp_core::audio::player::Command;
 use fxmp_core::catalog::TrackRow;
 use fxmp_core::genre::known_genre;
@@ -1310,7 +1309,10 @@ pub fn set_volume(st: &AppState, v: f32) -> CmdResult<()> {
 }
 
 pub fn list_devices() -> CmdResult<Vec<String>> {
-    Ok(list_output_devices())
+    #[cfg(feature = "device")]
+    return Ok(fxmp_core::audio::output::list_output_devices());
+    #[cfg(not(feature = "device"))]
+    Ok(Vec::new())
 }
 
 /// `None` = system default.

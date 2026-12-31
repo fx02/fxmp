@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable --quiet fxmp-web
+    systemctl restart fxmp-web || true
+    address="$(hostname -I 2>/dev/null | cut -d' ' -f1)"
+    echo
+    echo "fxmp:      http://${address:-this-server}:8337   (user: fxmp)"
+    echo "password:  sudo cat /var/lib/fxmp-web/web-password"
+    echo
+fi

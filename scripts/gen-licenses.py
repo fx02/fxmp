@@ -2,7 +2,7 @@
 """Writes ui/third-party-licenses.txt: the licences of the code fxmp ships.
 
 Run it after Cargo.lock or a vendored library changes. The apps show the file
-from About. Covers the dependencies of all apps (macOS, both for Windows, Android).
+from About. Covers the dependencies of all apps (macOS, both for Windows, Android, web).
 """
 import collections
 import json
@@ -19,6 +19,7 @@ BUILDS = [
     ("fxmp-desktop", "x86_64-pc-windows-msvc"),
     ("fxmp-apple", "aarch64-linux-android"),
     ("fxmp-apple", "armv7-linux-androideabi"),
+    ("fxmp-web", "x86_64-unknown-linux-gnu"),
 ]
 LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|unlicense)", re.I)
 
@@ -41,7 +42,7 @@ for package, target in BUILDS:
         name, version = line.split()[:2]
         used.add((name, version.lstrip("v")))
 
-own = {"fxmp", "fxmp-core", "fxmp-app", "fxmp-apple", "fxmp-desktop"}
+own = {"fxmp", "fxmp-web", "fxmp-core", "fxmp-app", "fxmp-apple", "fxmp-desktop"}
 by_text = collections.OrderedDict()  # licence text -> names
 same = {}  # a text without its line breaks -> the text as first found
 missing = collections.defaultdict(list)  # licence id -> packages that ship no text

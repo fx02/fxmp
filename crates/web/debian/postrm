@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+[ ! -d /run/systemd/system ] || systemctl daemon-reload
+# Its data (settings, passwords, the catalog) goes only with "apt purge".
+if [ "$1" = purge ]; then
+    rm -rf /var/lib/fxmp-web /var/lib/private/fxmp-web
+fi

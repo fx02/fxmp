@@ -343,6 +343,7 @@ impl FxmpCore {
                     Arc::new(Keychain { service }) as Arc<dyn CredentialStore>
                 })),
                 fixed_dirs: true,
+                sinks: None,
             };
             let app = App::start(Arc::new(SinkHost(sink)), platform).map_err(failed)?;
             Ok(Arc::new(FxmpCore {

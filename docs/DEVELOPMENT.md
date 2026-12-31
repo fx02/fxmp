@@ -83,6 +83,19 @@ SMP_DATA_DIR=/tmp/fxmp-dev cargo run -p fxmp-desktop
 `FXMP_NATIVE_DO="wait=2000;tab=settings;snap=/tmp/a.bmp;quit"` runs commands and
 takes pictures of the window (`src/debug_script.rs`).
 
+### The web version
+
+`crates/web` serves the page in `ui/` over the core: commands are POSTs, events one
+endless answer of JSON lines, and the player's sound another one (16-bit stereo,
+48 kHz), which `web.js` plays with Web Audio. `web.js` stands in for Tauri's
+`window.__TAURI__`, so the page itself is the web view app's. The core is built
+without its `device` feature (no cpal, no ALSA).
+
+```sh
+FXMP_WEB_DATA=$(mktemp -d) FXMP_WEB_LISTEN=127.0.0.1:8337 cargo run -p fxmp-web
+scripts/build-web.sh <outdir>    # the .deb for amd64 and arm64, in Docker
+```
+
 ### The web view app
 
 `src-tauri` and `ui` are the earlier Windows app (Tauri). It stays until the native one

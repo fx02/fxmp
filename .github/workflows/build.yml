@@ -132,3 +132,15 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64" NDK_HOME="$ANDROID_NDK_HOME"
           scripts/build-android.sh --debug
+
+  # The web version's Debian packages, installed and asked for its page.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: scripts/build-web.sh out
+      - run: sudo apt-get install -y ./out/fxmp-web_*_amd64.deb
+      - run: |
+          sleep 3
+          password="$(sudo cat /var/lib/fxmp-web/web-password)"
+          curl -fsS -u "fxmp:$password" http://127.0.0.1:8337/ | grep web.js

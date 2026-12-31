@@ -1,0 +1,24 @@
+[Unit]
+Description=fxmp music player in the browser
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/fxmp-web
+EnvironmentFile=-/etc/default/fxmp-web
+# A user of its own that exists only while it runs: it can read what every user
+# may read, and write only its data in /var/lib/fxmp-web.
+DynamicUser=yes
+StateDirectory=fxmp-web
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

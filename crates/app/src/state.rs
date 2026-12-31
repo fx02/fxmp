@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use fxmp_core::audio::output::CpalSinkFactory;
+use fxmp_core::audio::output::SinkFactory;
 use fxmp_core::audio::player::{Command, Event, Player, PlayerConfig, TrackProvider};
 use fxmp_core::catalog::Catalog;
 use fxmp_core::genre::{migrate_selection, UNKNOWN_DISPLAY};
@@ -224,6 +224,8 @@ pub struct Platform {
     /// folder, no portable copy and no migration from SMB Music Player (the
     /// native apps, which have their own data).
     pub fixed_dirs: bool,
+    /// Where the sound goes; `None`: the system's devices.
+    pub sinks: Option<Box<dyn SinkFactory>>,
 }
 
 /// See [`Platform::default_dirs`].
@@ -337,10 +339,16 @@ impl AppState {
         // Libraries are set once their passwords are read (see below).
         let source = Arc::new(AppSource::default());
 
+        #[cfg(feature = "device")]
+        let sinks = platform
+            .sinks
+            .unwrap_or_else(|| Box::new(fxmp_core::audio::output::CpalSinkFactory));
+        #[cfg(not(feature = "device"))]
+        let sinks = platform.sinks.ok_or("no sound output")?;
         let (events_tx, events_rx) = mpsc::channel();
         let player = Player::spawn(
             source.clone() as Arc<dyn MusicSource>,
-            Box::new(CpalSinkFactory),
+            sinks,
             events_tx,
             PlayerConfig::default(),
         );

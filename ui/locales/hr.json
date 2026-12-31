@@ -415,5 +415,9 @@
   "viz.effect_orbits": "Orbite",
   "viz.effect_landscape": "Krajolik",
   "viz.effect_liquid": "Tekućina",
-  "viz.effect_galaxy": "Galaktika"
+  "viz.effect_galaxy": "Galaktika",
+
+  "web.elsewhere": "Zvuk svira u drugom prozoru ili na drugom uređaju.",
+  "web.nowhere": "Zvuk trenutno ne svira nigdje.",
+  "web.play_here": "Sviraj ovdje"
 }
