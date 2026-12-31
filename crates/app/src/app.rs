@@ -49,6 +49,14 @@ impl App {
         }
     }
 
+    /// Where the catalog is, and what belongs to this device alone (`look.json`).
+    pub fn data_dir(&self) -> &std::path::Path {
+        self.state
+            .catalog_path
+            .parent()
+            .unwrap_or(std::path::Path::new("."))
+    }
+
     pub fn settings(&self) -> Settings {
         self.state.settings.get()
     }

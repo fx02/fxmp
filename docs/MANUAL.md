@@ -75,7 +75,7 @@ row, or its ⋮ button, opens the menu a right click opens on a computer.
 | Settings (`settings.json`) | `~/Library/Application Support/hr.pvt.fxmp/` | `%APPDATA%\hr.pvt.fxmp\` |
 | Library, playlist, bans, play history (`catalog.db`, with `catalog.db-wal`/`-shm`) | the same folder | the same folder |
 | Passwords | keychain, service `fxmp` | Credential Manager (Windows credentials), service `fxmp` |
-| Slider style and player look | `look.json` in the settings folder | – |
+| Slider style and player look | `look.json` in the settings folder | the same |
 | Window cache (WebView) | none (0.1.x used `~/Library/WebKit/hr.pvt.fxmp/` and `~/Library/Caches/hr.pvt.fxmp/`; the look is read from there once, then they can be deleted) | none (up to 0.2.0: `%LOCALAPPDATA%\hr.pvt.fxmp\EBWebView`, which can be deleted) |
 | Log (`fxmp.log`, the previous one `fxmp.old.log`; a new file every 2 MB, so at most about 4 MB) | `~/Library/Logs/hr.pvt.fxmp/` (also in Console.app → Log Reports) | `%LOCALAPPDATA%\hr.pvt.fxmp\logs\` |
 | Start at login | `~/Library/LaunchAgents/fxmp.plist` | the registry's Run key |
@@ -330,7 +330,7 @@ server's address), an **On** switch and (except the main one) **Remove**:
 - **Look** (Settings → Playback, kept per device): **Sliders** picks how the
   position and volume sliders look (Classic, Thin with a ring, Thick bar, Split
   bar, Pill volume), each in its own colour; **Player look** colours the player
-  (Classic, Light, Night, Tonal). The Windows app has the Classic ones only.
+  (Classic, Light, Night, Tonal).
 - The year is shown with the track wherever it appears: "Artist – Title (1991)"
   in the window, the menu bar menu and its tooltip. A track without a year in
   its tags shows none. The year comes from the date/year tag (the first
@@ -461,9 +461,8 @@ server's address), an **On** switch and (except the main one) **Remove**:
 ## Known limitations
 
 fxmp checks `catalog.db` at every start. A damaged one is kept as
-`catalog.db.bad-<time>` and fxmp says so and starts with an empty library, which it
-fills with a new scan; the playlist, bans and play history stay in the damaged
-file. Damage met while fxmp runs is reported too, and handled at the next start. A crash writes its reason to the log.
+`catalog.db.bad-<time>` and fxmp says so, takes over what can still be read (tracks,
+bans, the playlist) and scans again for the rest. Damage met while fxmp runs is reported too, and handled at the next start. A crash writes its reason to the log.
 
 Planned work is listed in [ROADMAP.md](ROADMAP.md).
 

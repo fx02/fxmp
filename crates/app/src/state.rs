@@ -312,7 +312,8 @@ impl AppState {
         if let Err(e) = query.set_disabled_libraries(&libraries_off(&settings, &query)) {
             log::warn!("cannot mark the libraries that are off: {e}");
         }
-        let catalog_empty = query.is_empty()?;
+        // What a damaged catalog lost comes back with a scan.
+        let scan_needed = replaced || query.is_empty()?;
         let saved_playlist = match query.load_playlist() {
             Ok(Some(saved)) => playlist::restore(&query, saved).unwrap_or_else(|e| {
                 log::warn!("cannot restore the playlist: {e}");
@@ -461,8 +462,8 @@ impl AppState {
                         return; // Settings were saved meanwhile.
                     }
                     st.wake_monitor();
-                    if catalog_empty {
-                        log::info!("catalog is empty: starting the first scan");
+                    if scan_needed {
+                        log::info!("the catalog is empty or was damaged: starting a scan");
                         if let Err(e) = start_scan(st) {
                             log::warn!("cannot start scan: {e}");
                         }

@@ -5,8 +5,8 @@ What the owner asked for that is not done yet. The order is not a priority.
 ## Later
 
 - **The web view app goes** (`src-tauri`, `ui`) once the native Windows app has proved
-  itself on real PCs. The native one has no slider and player styles, and its
-  visualization has six effects of its own instead of MilkDrop's presets.
+  itself for a while (tried on a real PC on 2026-12-31). The native one's visualization
+  has six effects of its own instead of MilkDrop's presets.
 - **A web version** hosted on Debian.
 
 ## Planned: Linux (Fedora, Arch, Debian, RHEL)
@@ -47,6 +47,8 @@ A UIKit app over the core, like the Mac one; the Android app is the model for th
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Slider styles and player looks in the native Windows app** (2026-12-31, 0.2.1), as on macOS and Android.
+- **Bans and the playlist survive a damaged database** (2026-12-31, 0.2.1): fxmp takes over what can still be read of a damaged `catalog.db` and scans for the rest.
 - **Native Android and Windows apps** (2026-12-30, 0.2.1): fxmp has no web view on any system now. The Android app is written in Kotlin with Jetpack Compose over the same Rust core and draws the Mac's eight effects with OpenGL ES 3; the APK went from 34 to 19 MB and the memory in the emulator from about 130 MB (with the web view's own process) to 52 MB. Installed over the earlier app it keeps the settings, library and passwords. The Windows app (`crates/desktop`) is now the main one; the earlier one stays available as `fxmp-webview_…`.
 - **The playlist's filter ignores accents** (2026-12-30, 0.2.1), as the search in Artists does.
 - **Music on the phone** (2026-12-30, 0.2.1, Android): Settings → Libraries → Add local folder… asks for the permission to read music and for a folder in the phone's storage or on its memory card; the permission is asked for again if Android took it back.

@@ -1,6 +1,6 @@
 // The Settings, Unreadable and About views.
 import { AboutSlint, LineEdit, ListView, CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
-import { Theme, Tr, Api, Btn, Bar, Note } from "common.slint";
+import { Theme, Look, Tr, Api, Btn, Bar, Note } from "common.slint";
 
 export struct ServerItem { enabled: bool, host: string, share: string, root: string, username: string, password: string, domain: string }
 export struct LibraryItem { id: string, name: string, info: string, enabled: bool, main: bool }
@@ -197,6 +197,8 @@ export component SettingsView inherits ScrollView {
         }
         Field { label: Prefs.mic-label; Bar { label: Prefs.mic-label; step: 0.0625; value: Prefs.mic-value; released(v) => { Api.num("mic-level", v); } } }
         Field { label: Tr.t("settings.mic_apps", Tr.rev); LineEdit { text: Prefs.mic-apps; placeholder-text: Tr.t("settings.mic_apps_example", Tr.rev); edited(t) => { Api.cmd("set-mic-apps", t); } } }
+        Field { label: Tr.t("settings.sliders", Tr.rev); ComboBox { model: [Tr.t("settings.sliders_classic", Tr.rev), Tr.t("settings.sliders_thin", Tr.rev), Tr.t("settings.sliders_thick", Tr.rev), Tr.t("settings.sliders_split", Tr.rev), Tr.t("settings.sliders_pill", Tr.rev)]; current-index: Look.sliders; selected => { Api.cmd("set-sliders", self.current-index); } } }
+        Field { label: Tr.t("settings.skin", Tr.rev); ComboBox { model: [Tr.t("settings.skin_classic", Tr.rev), Tr.t("settings.skin_light", Tr.rev), Tr.t("settings.skin_night", Tr.rev), Tr.t("settings.skin_tonal", Tr.rev)]; current-index: Look.skin; selected => { Api.cmd("set-skin", self.current-index); } } }
         CheckBox { text: Tr.t("settings.notify", Tr.rev); checked: Prefs.notify; toggled => { Api.cmd("set-notify", self.checked ? "1" : ""); } }
         CheckBox { text: Tr.t("settings.autostart", Tr.rev); checked: Prefs.autostart; toggled => { Api.cmd("set-autostart", self.checked ? "1" : ""); } }
         CheckBox { text: Tr.t("settings.close_to_tray", Tr.rev); checked: Prefs.close-to-tray; toggled => { Api.cmd("set-close-to-tray", self.checked ? "1" : ""); } }

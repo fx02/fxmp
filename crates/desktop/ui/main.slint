@@ -1,8 +1,8 @@
 import { LineEdit, ListView, CheckBox } from "std-widgets.slint";
-import { Theme, Tr, Api, Btn, Bar, Note } from "common.slint";
+import { Theme, Look, Tr, Api, Btn, Bar, Note } from "common.slint";
 import { Prefs, ServerItem, LibraryItem, PairItem, UnreadableItem, SettingsView, UnreadableView, AboutView } from "prefs.slint";
 import { Browse, GenreItem, TrackItem, ArtistItem, GenresView, PlaylistView, ArtistsView } from "browse.slint";
-export { Prefs, ServerItem, LibraryItem, PairItem, UnreadableItem, Tr, Api, Browse, GenreItem, TrackItem, ArtistItem }
+export { Prefs, ServerItem, LibraryItem, PairItem, UnreadableItem, Look, Tr, Api, Browse, GenreItem, TrackItem, ArtistItem }
 
 component Tab inherits FocusScope {
     in property <string> text;
@@ -75,55 +75,61 @@ export component MainWindow inherits Window {
         head := VerticalLayout {
             vertical-stretch: 0;
             Rectangle {
-                background: Theme.surface;
+                background: Look.bg;
                 VerticalLayout {
                     padding: 12px;
                     padding-bottom: 8px;
                     spacing: 6px;
-                    HorizontalLayout {
-                        spacing: 8px;
-                        song-area := TouchArea {
-                            horizontal-stretch: 1;
-                            enabled: root.loaded;
-                            mouse-cursor: pointer;
-                            clicked => { Api.cmd("lookup", ""); }
-                            if root.lookup-tip != "": Tooltip { Rectangle { background: Theme.surface; border-width: 1px; border-color: Theme.border; HorizontalLayout { padding: 5px; Text { text: root.lookup-tip; color: Theme.text; font-size: 12px; } } } }
-                            ContextMenuArea {
+                    Rectangle {
+                        // Tonal: the track in a box of its own.
+                        background: Look.skin == 3 ? Look.seek : transparent;
+                        border-radius: 12px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            padding: Look.skin == 3 ? 8px : 0px;
+                            song-area := TouchArea {
+                                horizontal-stretch: 1;
                                 enabled: root.loaded;
-                                Menu { MenuItem { title: Tr.t("menu.copy_song", Tr.rev); activated => { Api.cmd("copy-current", ""); } } }
-                                Text { width: 100%; text: root.song; color: song-area.has-hover ? Theme.accent : Theme.text; font-size: 14px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                                mouse-cursor: pointer;
+                                clicked => { Api.cmd("lookup", ""); }
+                                if root.lookup-tip != "": Tooltip { Rectangle { background: Theme.surface; border-width: 1px; border-color: Theme.border; HorizontalLayout { padding: 5px; Text { text: root.lookup-tip; color: Theme.text; font-size: 12px; } } } }
+                                ContextMenuArea {
+                                    enabled: root.loaded;
+                                    Menu { MenuItem { title: Tr.t("menu.copy_song", Tr.rev); activated => { Api.cmd("copy-current", ""); } } }
+                                    Text { width: 100%; text: root.song; color: song-area.has-hover && Look.skin != 3 ? Look.seek : Look.song; font-size: 14px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                                }
                             }
-                        }
-                        if root.genre != "": Rectangle {
-                            background: Theme.accent-soft;
-                            border-radius: 9px;
-                            height: 19px;
-                            max-width: 180px;
-                            HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: root.genre; color: Theme.accent; font-size: 11px; vertical-alignment: center; overflow: elide; } }
+                            if root.genre != "": Rectangle {
+                                background: Look.chip;
+                                border-radius: 9px;
+                                height: 19px;
+                                max-width: 180px;
+                                HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: root.genre; color: Look.chip-text; font-size: 11px; vertical-alignment: center; overflow: elide; } }
+                            }
                         }
                     }
                     if root.loaded: HorizontalLayout {
                         spacing: 8px;
-                        Bar { label: Tr.t("player.seek", Tr.rev); value: root.position; enabled: root.can-seek; step: 0.02; released(v) => { Api.num("seek", v); } }
-                        Text { text: root.time; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+                        Bar { player: true; fill: Look.seek; label: Tr.t("player.seek", Tr.rev); value: root.position; enabled: root.can-seek; step: 0.02; released(v) => { Api.num("seek", v); } }
+                        Text { text: root.time; color: Look.muted; font-size: 11px; vertical-alignment: center; }
                     }
                     if root.mic-asks: HorizontalLayout {
                         spacing: 6px;
-                        Text { text: Tr.t("mic.ask_title", Tr.rev); color: Theme.text; vertical-alignment: center; }
-                        Btn { text: Tr.t("mic.lower", Tr.rev); clicked => { Api.cmd("mic", "lower"); } }
-                        Btn { text: Tr.t("mic.pause", Tr.rev); clicked => { Api.cmd("mic", "pause"); } }
-                        Btn { text: Tr.t("mic.ignore", Tr.rev); clicked => { Api.cmd("mic", "ignore"); } }
+                        Text { text: Tr.t("mic.ask_title", Tr.rev); color: Look.text; vertical-alignment: center; }
+                        Btn { player: true; text: Tr.t("mic.lower", Tr.rev); clicked => { Api.cmd("mic", "lower"); } }
+                        Btn { player: true; text: Tr.t("mic.pause", Tr.rev); clicked => { Api.cmd("mic", "pause"); } }
+                        Btn { player: true; text: Tr.t("mic.ignore", Tr.rev); clicked => { Api.cmd("mic", "ignore"); } }
                     }
                     HorizontalLayout {
                         spacing: 4px;
-                        Btn { icon: "M4 3 V13 M12 3 L6 8 L12 13 Z"; tip: Tr.t("player.previous", Tr.rev); enabled: root.loaded; clicked => { Api.cmd("previous", ""); } }
-                        Btn { icon: root.playing ? "M5.5 3 V13 M10.5 3 V13" : "M4.5 2.5 L12.5 8 L4.5 13.5 Z"; tip: Tr.t(root.playing ? "player.pause" : "player.resume", Tr.rev); clicked => { Api.cmd("toggle", ""); } }
-                        Btn { icon: "M12 3 V13 M4 3 L10 8 L4 13 Z"; tip: Tr.t("player.next", Tr.rev); clicked => { Api.cmd("next", ""); } }
-                        if !root.ban-sure: Btn { icon: "M8 2 A6 6 0 1 1 7.99 2 M3.8 3.8 L12.2 12.2"; tip: Tr.t("player.ban", Tr.rev); enabled: root.loaded; clicked => { Api.cmd("ban", ""); } }
+                        Btn { player: true; icon: "M4 3 V13 M12 3 L6 8 L12 13 Z"; tip: Tr.t("player.previous", Tr.rev); enabled: root.loaded; clicked => { Api.cmd("previous", ""); } }
+                        Btn { player: true; play: true; icon: root.playing ? "M5.5 3 V13 M10.5 3 V13" : "M4.5 2.5 L12.5 8 L4.5 13.5 Z"; tip: Tr.t(root.playing ? "player.pause" : "player.resume", Tr.rev); clicked => { Api.cmd("toggle", ""); } }
+                        Btn { player: true; icon: "M12 3 V13 M4 3 L10 8 L4 13 Z"; tip: Tr.t("player.next", Tr.rev); clicked => { Api.cmd("next", ""); } }
+                        if !root.ban-sure: Btn { player: true; icon: "M8 2 A6 6 0 1 1 7.99 2 M3.8 3.8 L12.2 12.2"; tip: Tr.t("player.ban", Tr.rev); enabled: root.loaded; clicked => { Api.cmd("ban", ""); } }
                         if root.ban-sure: Btn { text: Tr.t("player.ban_confirm", Tr.rev); danger: true; clicked => { Api.cmd("ban-sure", ""); } }
-                        Btn { icon: root.mini ? "M3 3 H13 V13 H3 Z M3 6 H13" : "M3 5 H13 V11 H3 Z"; tip: Tr.t("player.mini", Tr.rev); clicked => { Api.cmd("mini", ""); } }
-                        Btn { icon: "M2 8 H4 L6 3 L10 13 L12 8 H14"; tip: Tr.t("tabs.visual", Tr.rev); clicked => { Api.cmd("visual", ""); } }
-                        Bar { label: Tr.t("player.volume", Tr.rev); value: root.volume; moved(v) => { Api.num("volume", v); } released(v) => { Api.num("volume", v); } }
+                        Btn { player: true; icon: root.mini ? "M3 3 H13 V13 H3 Z M3 6 H13" : "M3 5 H13 V11 H3 Z"; tip: Tr.t("player.mini", Tr.rev); clicked => { Api.cmd("mini", ""); } }
+                        Btn { player: true; icon: "M2 8 H4 L6 3 L10 13 L12 8 H14"; tip: Tr.t("tabs.visual", Tr.rev); clicked => { Api.cmd("visual", ""); } }
+                        Bar { player: true; pill-volume: true; fill: Look.volume; label: Tr.t("player.volume", Tr.rev); value: root.volume; moved(v) => { Api.num("volume", v); } released(v) => { Api.num("volume", v); } }
                     }
                 }
             }

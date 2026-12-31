@@ -13,7 +13,7 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 use super::{strings, View};
 use crate::texts::{self, tn};
-use crate::{LibraryItem, PairItem, Prefs, ServerItem, UnreadableItem};
+use crate::{look, LibraryItem, Look, PairItem, Prefs, ServerItem, UnreadableItem};
 
 const MIC_MODES: [MicMode; 4] = [MicMode::Off, MicMode::Ask, MicMode::Lower, MicMode::Pause];
 /// The lowered volume's slider goes to this many percent.
@@ -96,6 +96,7 @@ impl View {
             .unwrap_or(0);
         p.set_languages(strings(languages.into_iter().map(|l| l.name).collect()));
         p.set_language(index as i32);
+        self.show_look();
         let version = env!("CARGO_PKG_VERSION");
         p.set_version(tf("about.version", &[("version", version)]).into());
         let build = [
@@ -312,6 +313,22 @@ impl View {
         );
     }
 
+    fn show_look(&self) {
+        let folder = self.app.data_dir();
+        let shown = self.ui.global::<Look>();
+        shown.set_sliders(look::load(folder, "sliders", &look::SLIDERS) as i32);
+        shown.set_skin(look::load(folder, "skin", &look::SKINS) as i32);
+    }
+
+    fn choose_look(&self, key: &str, name: Option<&&str>) {
+        if let Some(name) = name {
+            if let Err(e) = look::save(self.app.data_dir(), key, name) {
+                self.say(&e.to_string());
+            }
+        }
+        self.show_look();
+    }
+
     /// Whether `name` was a command of these views.
     pub(super) fn prefs_command(self: &Rc<Self>, name: &str, arg: &str) -> bool {
         let on = !arg.is_empty();
@@ -335,6 +352,8 @@ impl View {
             "set-normalize" => self.change(move |a| a.set_normalize(on)),
             "set-fill" => self.change(move |a| a.set_fill_speakers(on)),
             "set-resume" => self.change(move |a| a.set_resume_autoplay(on)),
+            "set-sliders" => self.choose_look("sliders", look::SLIDERS.get(index)),
+            "set-skin" => self.choose_look("skin", look::SKINS.get(index)),
             "set-notify" => self.change(move |a| a.set_notify(on)),
             "set-autostart" => self.change(move |a| a.set_autostart(on)),
             "set-close-to-tray" => self.change(move |a| a.set_close_to_tray(on)),

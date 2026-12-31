@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::functions::FunctionFlags;
 use rusqlite::types::Value;
-use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
+use rusqlite::{params, params_from_iter, Connection, OpenFlags, OptionalExtension, Row};
 
 use crate::failure::Failure;
 use crate::genre::{
@@ -413,8 +413,8 @@ impl Catalog {
     }
 
     /// [`Catalog::open`], but a damaged file is kept as `<name>.bad-<unix time>`
-    /// and an empty catalog takes its place, so the app starts and can scan again.
-    /// Also says whether that happened.
+    /// and a new catalog with what could still be read takes its place, so the app
+    /// starts and can scan again. Also says whether that happened.
     pub fn open_or_replace(path: &Path) -> Result<(Self, bool)> {
         let error = match Self::open(path).and_then(Self::check) {
             Ok(catalog) => return Ok((catalog, false)),
@@ -436,12 +436,99 @@ impl Catalog {
             let _ = std::fs::rename(with(journal), with(&format!(".bad-{secs}{journal}")));
         }
         log::error!(
-            "damaged {} ({error}): kept as {}, starting with an empty catalog",
+            "damaged {} ({error}): kept as {}, starting with a new catalog",
             path.display(),
             aside.display()
         );
-        Ok((Self::open(path)?, true))
+        let mut fresh = Self::open(path)?;
+        match fresh.transaction(|c| c.rescue(&aside)) {
+            Ok(tracks) => log::info!("{tracks} tracks read from the damaged catalog"),
+            Err(e) => log::warn!("nothing read from the damaged catalog: {e}"),
+        }
+        Ok((fresh, true))
     }
+
+    /// Copies what can still be read of a damaged catalog into this empty one: the
+    /// tracks with their ids (bans and the playlist refer to them), the genre rules
+    /// and the playlist. A damaged part costs only its own rows; the next scan reads
+    /// all tags again and adds the missing tracks. Returns the number of tracks.
+    fn rescue(&self, damaged: &Path) -> Result<usize> {
+        let old = Connection::open_with_flags(damaged, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let mut copied = 0;
+        // Track ids are never used again, so the last one given out stays known.
+        let last_id = |sql| old.query_row(sql, [], |r| r.get::<_, Option<i64>>(0));
+        let last = last_id("SELECT seq FROM sqlite_sequence WHERE name='tracks'")
+            .or_else(|_| last_id("SELECT MAX(id) FROM tracks"))?
+            .unwrap_or(0);
+        for (table, by_id) in [
+            ("tracks", true),
+            ("genre_rules", false),
+            ("selection_state", false),
+            ("playlist", false),
+            ("playlist_cursor", false),
+        ] {
+            let columns: Vec<String> = self
+                .conn
+                .prepare("SELECT name FROM pragma_table_info(?1)")?
+                .query_map([table], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            let names = columns.join(", ");
+            let marks = vec!["?"; columns.len()].join(", ");
+            let mut insert = self.conn.prepare(&format!(
+                "INSERT OR IGNORE INTO {table}({names}) VALUES ({marks})"
+            ))?;
+            let from = if by_id {
+                "id > ?1 ORDER BY id"
+            } else {
+                "?1 = 0"
+            };
+            let mut select = match old.prepare(&format!("SELECT {names} FROM {table} WHERE {from}"))
+            {
+                Ok(select) => select,
+                Err(e) => {
+                    log::warn!("{table} of the damaged catalog: {e}");
+                    continue;
+                }
+            };
+            let mut after = 0;
+            loop {
+                let mut rows = select.query([after])?;
+                let end = loop {
+                    match rows.next() {
+                        Ok(Some(row)) => {
+                            let values: Vec<Value> = (0..columns.len())
+                                .map(|i| row.get(i))
+                                .collect::<rusqlite::Result<_>>()?;
+                            if let (true, Value::Integer(id)) = (by_id, &values[0]) {
+                                after = *id;
+                            }
+                            // A row that breaks a rule of the table is damaged too.
+                            let done = insert.execute(params_from_iter(values)).unwrap_or(0);
+                            copied += if by_id { done } else { 0 };
+                        }
+                        Ok(None) => break true,
+                        Err(_) => break false,
+                    }
+                };
+                // Past the damage: the next id that can be read.
+                after += 1;
+                if end || !by_id || after >= last {
+                    break;
+                }
+            }
+        }
+        self.conn.execute("UPDATE tracks SET needs_retag=1", [])?;
+        self.conn
+            .execute("DELETE FROM sqlite_sequence WHERE name='tracks'", [])?;
+        self.conn.execute(
+            "INSERT INTO sqlite_sequence(name, seq)
+             SELECT 'tracks', MAX(?1, (SELECT IFNULL(MAX(id), 0) FROM tracks))",
+            [last],
+        )?;
+        self.rebuild_genres()?;
+        Ok(copied)
+    }
+
     pub fn open_in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
     }
@@ -1764,11 +1851,15 @@ mod tests {
         let mut c = Catalog::open(&path).unwrap();
         c.transaction(|c| {
             for i in 0..5000 {
-                c.upsert_track(1, &format!("{i}.mp3"), 1, 1, &TrackMeta::default())?;
+                let id = c.upsert_track(1, &format!("{i}.mp3"), 1, 1, &TrackMeta::default())?;
+                c.set_banned(id, i % 2 == 0)?;
             }
-            Ok(())
+            c.save_playlist_order("{}", true, &[Entry::new(3), Entry::new(4999)])
         })
         .unwrap();
+        c.conn
+            .execute("DELETE FROM tracks WHERE id=5000", [])
+            .unwrap();
         drop(c);
         let half = std::fs::metadata(&path).unwrap().len() / 2 / 4096 * 4096;
         let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
@@ -1779,7 +1870,29 @@ mod tests {
         let read = Catalog::open(&path).unwrap().is_empty();
         assert!(read.unwrap_err().is_damaged_database());
         let (fresh, replaced) = Catalog::open_or_replace(&path).unwrap();
-        assert!(replaced && fresh.is_empty().unwrap());
+        assert!(replaced);
+        // What the damage did not hit is still there, under its old id.
+        let count = |sql: &str| {
+            fresh
+                .conn
+                .query_row(sql, [], |r| r.get::<_, i64>(0))
+                .unwrap()
+        };
+        let kept = count("SELECT COUNT(*) FROM tracks");
+        assert!((3000..4999).contains(&kept), "{kept}");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM tracks WHERE rel_path <> (id - 1) || '.mp3' OR banned <> id % 2"),
+            0
+        );
+        assert_eq!(count("SELECT MAX(id) FROM tracks"), 4999);
+        assert_eq!(fresh.load_playlist().unwrap().unwrap().order.len(), 2);
+        let next = fresh
+            .upsert_track(1, "new.mp3", 1, 1, &TrackMeta::default())
+            .unwrap();
+        assert_eq!(
+            next, 5001,
+            "the id of a deleted track is not given out again"
+        );
     }
 
     #[test]

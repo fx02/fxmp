@@ -15,6 +15,29 @@ export global Theme {
     out property <color> danger: dark ? #e0645a : #c0392b;
 }
 
+// The look of the player (Settings → Sliders, Player look), kept in look.json.
+export global Look {
+    // Classic, thin, thick, split, pill.
+    in property <int> sliders;
+    // Classic, light, night, tonal: the colours of ui/style.css "Player skins".
+    in property <int> skin;
+    out property <color> bg: [Theme.surface, #f6f6f4, #121214, #f3f6fb][root.skin];
+    out property <color> text: [Theme.text, #1d1d1f, #f2f2f4, #1a1c1e][root.skin];
+    out property <color> muted: [Theme.muted, #6e6e73, #9a9aa0, #6e6e73][root.skin];
+    out property <color> seek: [Theme.accent, #2f7d6d, #ff7a59, #3b5ba9][root.skin];
+    out property <color> volume: [Theme.dark ? #e3a64e : #d08419, #d08419, #5cb8a4, #c2410c][root.skin];
+    out property <color> track: [Theme.border, #e2e2df, #2a2a2e, #d6dbe5][root.skin];
+    out property <color> chip: [Theme.accent-soft, #e3f1ed, #1c1c1f, #ffffffbf][root.skin];
+    out property <color> chip-text: [Theme.accent, #2f7d6d, #ff7a59, #1a1c1e][root.skin];
+    out property <color> button: [Theme.surface, #f6f6f4, #1c1c1f, #dde3ee][root.skin];
+    out property <color> button-border: [Theme.border, #f6f6f4, #2c2c30, #dde3ee][root.skin];
+    out property <color> button-text: [Theme.text, #1d1d1f, #f2f2f4, #1a1c1e][root.skin];
+    out property <color> play: [Theme.surface, #2f7d6d, #f2f2f4, #3b5ba9][root.skin];
+    out property <color> play-text: [Theme.text, #ffffff, #121214, #ffffff][root.skin];
+    out property <color> song: [Theme.text, #1d1d1f, #f2f2f4, #ffffff][root.skin];
+    out property <length> radius: [6px, 16px, 12px, 16px][root.skin];
+}
+
 // Texts of ui/locales; `rev` changes with the language, so every text follows it.
 export global Tr {
     in property <int> rev;
@@ -53,13 +76,16 @@ export component Btn inherits FocusScope {
     in property <bool> danger;
     in property <bool> link;
     in property <string> icon;
+    // One of the player's buttons, in its look; `play` is the main one.
+    in property <bool> player;
+    in property <bool> play;
     callback clicked();
     focus-on-click: false;
     accessible-role: button;
     accessible-label: root.text != "" ? root.text : root.tip;
     accessible-enabled: root.enabled;
     accessible-action-default => { root.clicked(); }
-    property <color> ink: root.primary ? Theme.accent-text : root.danger ? Theme.danger : root.link ? Theme.accent : Theme.text;
+    property <color> ink: root.player ? (root.play ? Look.play-text : Look.button-text) : root.primary ? Theme.accent-text : root.danger ? Theme.danger : root.link ? Theme.accent : Theme.text;
     min-width: root.icon != "" ? 32px : label.preferred-width + (root.link ? 8px : 20px);
     preferred-width: self.min-width;
     height: 32px;
@@ -70,10 +96,12 @@ export component Btn inherits FocusScope {
         reject
     }
     Rectangle {
-        border-radius: 6px;
+        border-radius: root.player ? Look.radius : 6px;
         border-width: root.has-focus ? 2px : root.link || root.primary ? 0px : 1px;
-        border-color: root.has-focus ? Theme.accent : root.danger ? Theme.danger : Theme.border;
+        border-color: root.has-focus ? (root.player ? Look.seek : Theme.accent) : root.player ? (root.play && Look.skin > 0 ? Look.play : Look.button-border) : root.danger ? Theme.danger : Theme.border;
         background: root.primary ? (area.has-hover ? Theme.accent.brighter(8%) : Theme.accent)
+            : root.player && Look.skin > 0 ? (root.play ? (area.has-hover ? Look.play.mix(Look.bg, 85%) : Look.play)
+                : area.has-hover ? Look.button.mix(Look.text, 90%) : Look.button)
             : area.has-hover ? Theme.hover : root.link ? transparent : Theme.surface;
     }
     label := Text {
@@ -106,12 +134,25 @@ export component Bar inherits FocusScope {
     in property <float> value;
     in property <string> label;
     in property <float> step: 0.05;
+    // The player's sliders have the chosen style and colours.
+    in property <bool> player;
+    in property <color> fill: Theme.accent;
+    property <int> style: root.player ? Look.sliders : 0;
+    property <bool> pill: root.style == 4 && root.pill-volume;
+    in property <bool> pill-volume;
+    property <color> track: root.player ? Look.track : Theme.border;
+    property <length> thick: root.pill ? 24px : [4px, 6px, 10px, 12px, 10px][root.style];
+    property <length> knob: root.pill ? 0px : [14px, 18px, 18px, 4px, 18px][root.style];
+    // Split: the empty space beside the knob's middle.
+    property <length> gap: root.style == 3 ? 5px : 0px;
+    property <length> middle: root.knob / 2 + (root.width - root.knob) * root.shown;
+    property <bool> knob-shown: !root.pill && ((root.style != 2 && root.style != 4) || area.pressed || root.has-focus);
     callback moved(float);
     callback released(float);
     property <float> dragged;
     property <float> shown: area.pressed ? root.dragged : clamp(root.value, 0, 1);
-    function at(x: length) -> float { return clamp((x - 7px) / (root.width - 14px), 0, 1); }
-    min-height: 20px;
+    function at(x: length) -> float { return clamp((x - root.knob / 2) / (root.width - root.knob), 0, 1); }
+    min-height: 24px;
     min-width: 60px;
     horizontal-stretch: 1;
     focus-on-click: true;
@@ -130,24 +171,27 @@ export component Bar inherits FocusScope {
     }
     Rectangle {
         x: 0;
-        height: 4px;
-        border-radius: 2px;
-        background: Theme.border;
+        height: root.thick;
+        border-radius: root.thick / 2;
+        background: root.gap > 0px ? transparent : root.track;
+        clip: true;
+        if root.gap > 0px: Rectangle { x: root.middle + root.gap; width: max(0px, parent.width - self.x); background: root.track; border-radius: 3px; }
         Rectangle {
             x: 0;
-            width: 7px + (parent.width - 14px) * root.shown;
-            border-radius: 2px;
-            background: Theme.accent;
+            width: max(0px, root.middle - root.gap);
+            background: root.fill;
+            border-radius: root.gap > 0px ? 3px : 0px;
         }
     }
-    Rectangle {
-        x: (root.width - 14px) * root.shown;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
-        background: Theme.accent;
-        border-width: root.has-focus ? 2px : 0px;
-        border-color: Theme.text;
+    if root.pill && root.has-focus: Rectangle { height: root.thick; border-radius: root.thick / 2; border-width: 2px; border-color: Look.text; }
+    if root.knob-shown: Rectangle {
+        x: root.middle - root.knob / 2;
+        width: root.knob;
+        height: root.style == 3 ? 22px : root.knob;
+        border-radius: root.knob / 2;
+        background: root.style == 1 ? Look.bg : root.fill;
+        border-width: root.style == 1 ? 3px : root.has-focus && root.style != 3 ? 2px : 0px;
+        border-color: root.style == 1 && !root.has-focus ? root.fill : root.player ? Look.text : Theme.text;
     }
     area := TouchArea {
         enabled: root.enabled;

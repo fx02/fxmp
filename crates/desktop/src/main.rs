@@ -3,6 +3,7 @@
 
 #[cfg(debug_assertions)]
 mod debug_script;
+mod look;
 mod platform;
 mod playlist_model;
 mod shell;
