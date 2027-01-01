@@ -62,8 +62,7 @@ row, or its ⋮ button, opens the menu a right click opens on a computer.
   app not used for months), fxmp asks again at the next start.
 - **Playing with the screen off:** a notification with previous / play-pause /
   next stays while music plays; it keeps the phone and its Wi-Fi awake for the
-  music. On Android 13+ allow notifications when asked, or the controls do not
-  show.
+  music.
 - **Passwords** are sealed with a key in the Android Keystore that never leaves
   the phone, and kept in the app's private data.
 - The share must be reachable from the phone (same network or VPN).

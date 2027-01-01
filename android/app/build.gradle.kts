@@ -13,7 +13,8 @@ android {
     defaultConfig {
         applicationId = "hr.pvt.fxmp"
         minSdk = 26
-        targetSdk = 37
+        // 37 needs the ACCESS_LOCAL_NETWORK permission, asked at run time, to reach SMB servers.
+        targetSdk = 36
         versionName = fxmpVersion
         // 0.2.1 is 2001, as the Tauri builds counted.
         versionCode = fxmpVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 1_000_000 + b * 1000 + c }
