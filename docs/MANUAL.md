@@ -102,6 +102,61 @@ an SMB server, or a folder on the server (its path is typed, for example
   settings and the library, `sudo apt purge fxmp-web` deletes them. The log:
   `journalctl -u fxmp-web`.
 
+#### Without root, from a home folder (shared hosting, ISPConfig)
+
+fxmp is a program that keeps running, not pages to copy into the web folder; the web
+server only passes a domain on to it. It needs SSH access and a host that allows
+programs to keep running. Copy the `.deb` to the server, outside the public web
+folder, and unpack it there:
+
+```sh
+mkdir -p ~/fxmp/data && chmod 700 ~/fxmp
+dpkg-deb -x fxmp-web_0.2.2_amd64.deb ~/fxmp/app
+
+cat > ~/fxmp/start.sh <<'X'
+#!/bin/sh
+cd "$(dirname "$0")"
+export FXMP_WEB_DATA="$PWD/data" FXMP_WEB_LISTEN=127.0.0.1:8337
+exec ./app/usr/bin/fxmp-web >> fxmp.log 2>&1
+X
+chmod +x ~/fxmp/start.sh
+
+nohup ~/fxmp/start.sh >/dev/null 2>&1 &
+cat ~/fxmp/data/web-password        # the password; the user is fxmp
+```
+
+To start it with the server, add to `crontab -e`:
+
+```
+@reboot $HOME/fxmp/start.sh
+```
+
+Then give it a subdomain with https. In ISPConfig these lines go into the site's
+Options (as the administrator), elsewhere into its virtual host. Apache, after
+`a2enmod proxy proxy_http` and a restart as root:
+
+```apache
+ProxyPass /.well-known/acme-challenge !
+ProxyPass / http://127.0.0.1:8337/ flushpackets=on timeout=3600
+ProxyPassReverse / http://127.0.0.1:8337/
+```
+
+nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8337;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+- The settings, the library and the unencrypted SMB passwords are in `~/fxmp/data`.
+- If another program uses port 8337, change it in `start.sh` and in the web server.
+- To update: `pkill -x fxmp-web`, unpack the new `.deb` over the old one, and start it
+  again.
+
 Not in the web version: the mini player, the tray icon, start at login (the service
 starts with the server), notifications, the choice of an output device, stepping aside
 for calls, slider and player styles.
