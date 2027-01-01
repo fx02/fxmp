@@ -154,7 +154,8 @@ mod tests {
         });
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(500) {
-            sink.write(&chunk);
+            // Filled up each time, as a slow machine comes here late.
+            while sink.write(&chunk) != SinkWrite::Ok(0) {}
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(sound.listener(), "a");
