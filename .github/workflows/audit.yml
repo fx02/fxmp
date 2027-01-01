@@ -1,0 +1,24 @@
+name: audit
+
+# Fails when a library fxmp uses has a known vulnerability (RUSTSEC): on a change
+# of the libraries, and weekly, as new ones are found in old code.
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.lock, .github/workflows/audit.yml]
+  pull_request:
+    paths: [Cargo.lock]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      - run: cargo audit

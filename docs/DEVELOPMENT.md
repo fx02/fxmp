@@ -207,6 +207,8 @@ and manually) runs the tests and builds the native macOS app's `.dmg`
 started the Windows app and took pictures of its window (an artifact too). Every action is pinned by commit SHA.
 An Android job runs the Kotlin tests and checks that the APK builds (a debug build,
 no artifact).
+`.github/workflows/audit.yml` runs `cargo audit` when `Cargo.lock` changes and every
+Monday, and fails on a library with a known vulnerability.
 
 ## SMB client
 
