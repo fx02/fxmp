@@ -108,7 +108,7 @@ only one of the two runs at a time.
 1. Set the version in `src-tauri/tauri.conf.json` and the crates' `Cargo.toml`;
    move the done items in [ROADMAP.md](ROADMAP.md); update "What's new" in the
    README.
-2. After a dependency change run `scripts/gen-licenses.py` and commit
+2. Run `cargo audit`. After a dependency change run `scripts/gen-licenses.py` and commit
    `ui/third-party-licenses.txt` (About shows it).
 3. Run the tests (below), then build from the commit to be released:
    `scripts/package-macos.sh`, `scripts/build-windows.sh`,
@@ -243,7 +243,7 @@ Three problems found in the crate along the way, and how they were solved:
    until the timeout, followed by a reconnect and a retry. On Samba
    a full walk (~59,400 files) ended with a `Timeout` error
    because of this. `smb` 0.12.1 is therefore vendored in `vendor/smb` with that
-   one change, see `vendor/smb/SMP-PATCH.md`. Full Samba walk: `Timeout` after
+   change and a newer `sspi`, see `vendor/smb/SMP-PATCH.md`. Full Samba walk: `Timeout` after
    130 s without the patch, ~38 s without errors with it.
 
 Other notes:

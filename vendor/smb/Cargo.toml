@@ -271,9 +271,11 @@ version = "=0.12.1"
 version = "=0.12.1"
 default-features = false
 
+[dependencies.secrecy]
+version = "0.10"
+
 [dependencies.sspi]
-version = "=0.21.3"
-features = ["ring"]
+version = "=0.24.0"
 default-features = false
 
 [dependencies.thiserror]

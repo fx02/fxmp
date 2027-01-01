@@ -7,6 +7,10 @@ https://github.com/afiffon/smb-rs) except for:
 - `src/resource/directory.rs` (`iter_stream`, `QueryDirectoryStream::poll_next`):
   `notify_fetch_next.notify_waiters()` replaced by `notify_fetch_next.notify_one()`,
   plus a comment;
+- `sspi` 0.24.0 instead of 0.21.3, without its removed feature `ring`, for the fixed
+  versions of `rsa` and `curve25519-dalek` (RUSTSEC-2023-0071, RUSTSEC-2026-0620). Its
+  secrets are `secrecy` types now: that dependency is added, and `smb_client.rs` and
+  `session/authenticator.rs` convert the password and read the session key with it;
 - packaging leftovers removed: `Cargo.toml.orig`, `.cargo_vcs_info.json`,
   `.cargo-ok`, `Cargo.lock`.
 
