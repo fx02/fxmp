@@ -496,13 +496,14 @@ impl Catalog {
                 let end = loop {
                     match rows.next() {
                         Ok(Some(row)) => {
-                            let values: Vec<Value> = (0..columns.len())
-                                .map(|i| row.get(i))
-                                .collect::<rusqlite::Result<_>>()?;
-                            if let (true, Value::Integer(id)) = (by_id, &values[0]) {
-                                after = *id;
+                            if by_id {
+                                after = row.get(0).unwrap_or(after);
                             }
-                            // A row that breaks a rule of the table is damaged too.
+                            // A row with a broken text, or one that breaks a rule of
+                            // the table, is damaged too.
+                            let values: rusqlite::Result<Vec<Value>> =
+                                (0..columns.len()).map(|i| row.get(i)).collect();
+                            let Ok(values) = values else { continue };
                             let done = insert.execute(params_from_iter(values)).unwrap_or(0);
                             copied += if by_id { done } else { 0 };
                         }
@@ -1860,6 +1861,13 @@ mod tests {
         c.conn
             .execute("DELETE FROM tracks WHERE id=5000", [])
             .unwrap();
+        // A row that can be read, with a text that is none.
+        c.conn
+            .execute(
+                "UPDATE tracks SET title=CAST(x'FF' AS TEXT) WHERE id=10",
+                [],
+            )
+            .unwrap();
         drop(c);
         let half = std::fs::metadata(&path).unwrap().len() / 2 / 4096 * 4096;
         let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
@@ -1883,6 +1891,10 @@ mod tests {
         assert_eq!(
             count("SELECT COUNT(*) FROM tracks WHERE rel_path <> (id - 1) || '.mp3' OR banned <> id % 2"),
             0
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM tracks WHERE id BETWEEN 9 AND 11"),
+            2
         );
         assert_eq!(count("SELECT MAX(id) FROM tracks"), 4999);
         assert_eq!(fresh.load_playlist().unwrap().unwrap().order.len(), 2);

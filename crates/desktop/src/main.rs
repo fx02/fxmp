@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use fxmp_app::login_item::is_autostart_launch;
 use fxmp_app::state::Platform;
-use fxmp_app::{devdata, logfile, portable, App, Host};
+use fxmp_app::{devdata, i18n, logfile, portable, App, Host};
 
 /// Default log filter (`RUST_LOG` overrides it), as in the Tauri app.
 const LOG_FILTER: &str = "info,smb=warn";
@@ -100,7 +100,20 @@ pub fn fit_window(ui: &MainWindow, mini: bool) {
     window.set_size(slint::LogicalSize::new(width, height));
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// A release build has no console: why it ends is logged and shown.
+fn main() {
+    if let Err(e) = run() {
+        log::error!("fxmp ends: {e}");
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("fxmp")
+            .set_description(i18n::tf("err.start", &[("error", &e.to_string())]))
+            .show();
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let log_sink = logfile::LogSink::default();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(LOG_FILTER))
         .target(env_logger::Target::Pipe(Box::new(log_sink.clone())))

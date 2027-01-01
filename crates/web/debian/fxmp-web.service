@@ -17,6 +17,10 @@ ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 CapabilityBoundingSet=
+# A connection takes two files and a thread: files run out first, which ends in a
+# restart, as too few threads would only stop it from answering.
+LimitNOFILE=4096
+TasksMax=4096
 Restart=on-failure
 RestartSec=5
 

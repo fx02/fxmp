@@ -73,7 +73,7 @@ The server reads the music and the browser plays it. Nothing else has to be
 installed: no web server, database or sound system.
 
 ```sh
-sudo apt install ./fxmp-web_0.2.1_amd64.deb     # arm64 on a Raspberry Pi and the like
+sudo apt install ./fxmp-web_0.2.2_amd64.deb     # arm64 on a Raspberry Pi and the like
 sudo cat /var/lib/fxmp-web/web-password         # the password, made at installation
 ```
 

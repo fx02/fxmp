@@ -12,6 +12,7 @@ mod passwords;
 mod sound;
 
 use std::io::{self, Read, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
@@ -322,6 +323,41 @@ impl Web {
     }
 }
 
+/// Ends the connection of a device that vanished (a phone out of reach) after two
+/// minutes, which otherwise stays open for good. The accepted connections take these
+/// settings over from the listener.
+#[cfg(target_os = "linux")]
+fn drop_vanished(listener: &TcpListener) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    for (level, name, value) in [
+        (libc::SOL_SOCKET, libc::SO_KEEPALIVE, 1),
+        (libc::IPPROTO_TCP, libc::TCP_KEEPIDLE, 60),
+        (libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 15),
+        (libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 4),
+    ] {
+        let value: libc::c_int = value;
+        // SAFETY: the value is a c_int, as its length says, and outlives the call.
+        let result = unsafe {
+            libc::setsockopt(
+                listener.as_raw_fd(),
+                level,
+                name,
+                std::ptr::from_ref(&value).cast(),
+                size_of_val(&value) as libc::socklen_t,
+            )
+        };
+        if result != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn drop_vanished(_: &TcpListener) -> io::Result<()> {
+    Ok(())
+}
+
 fn data_dir() -> Result<PathBuf, String> {
     ["FXMP_WEB_DATA", "STATE_DIRECTORY"]
         .iter()
@@ -355,7 +391,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let listen = std::env::var("FXMP_WEB_LISTEN").unwrap_or_else(|_| LISTEN.into());
     // Before the app: a second copy must not touch the first one's data.
-    let server = Server::http(&listen).map_err(|e| format!("cannot listen on {listen}: {e}"))?;
+    let server = TcpListener::bind(&listen)
+        .and_then(|listener| {
+            drop_vanished(&listener)?;
+            Server::from_listener(listener, None).map_err(io::Error::other)
+        })
+        .map_err(|e| format!("cannot listen on {listen}: {e}"))?;
     let app = App::start(Arc::new(WebHost(pages.clone())), platform)?;
     log::info!(
         "fxmp-web {} on http://{listen}, user {USER}, password in {}",

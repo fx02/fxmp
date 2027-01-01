@@ -6,7 +6,13 @@ version for a Debian server.
 
 <img src="docs/screenshots/visual-galaxy.png" alt="fxmp with the Galaxy visualization" width="560">
 
-## What's new in 0.2.1
+## What's new in 0.2.2
+
+- **Damaged library**: one broken entry no longer costs the bans and the playlist.
+- **Windows**: says why when it cannot start.
+- **Web version**: copes with many and with lost connections.
+
+## New in 0.2.1
 
 - **Native on Windows and Android**: no web view, smaller and lighter.
 - **In the browser**: the web version for a Debian server, one package to install.

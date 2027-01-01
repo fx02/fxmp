@@ -2651,7 +2651,7 @@ dependencies = [
 
 [[package]]
 name = "fxmp"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "env_logger",
  "fxmp-app",
@@ -2674,7 +2674,7 @@ dependencies = [
 
 [[package]]
 name = "fxmp-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "auto-launch",
  "fxmp-core",
@@ -2697,7 +2697,7 @@ dependencies = [
 
 [[package]]
 name = "fxmp-apple"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "fxmp-app",
  "jni 0.21.1",
@@ -2711,7 +2711,7 @@ dependencies = [
 
 [[package]]
 name = "fxmp-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "cpal",
  "ebur128",
@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "fxmp-desktop"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "arboard",
  "auto-launch",
@@ -2757,7 +2757,7 @@ dependencies = [
 
 [[package]]
 name = "fxmp-web"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "env_logger",
  "fxmp-app",
@@ -9502,7 +9502,7 @@ dependencies = [
 
 [[package]]
 name = "uniffi-bindgen"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "uniffi",
 ]

@@ -46,6 +46,7 @@ A UIKit app over the core, like the Mac one; the Android app is the model for th
   way to hear music, e.g. a demo share).
 
 ## Done
+- **Fixes after the 0.2.1 review** (2027-01-01, 0.2.2): a row with a broken text costs the rescue of a damaged database only that row; the Windows app shows why it cannot start; the web version drops vanished devices and takes more connections.
 - **A web version for a Debian server** (2026-12-31, 0.2.1): `crates/web`, one `.deb`, the sound plays in the browser.
 - **Slider styles and player looks in the native Windows app** (2026-12-31, 0.2.1), as on macOS and Android.
 - **Bans and the playlist survive a damaged database** (2026-12-31, 0.2.1): fxmp takes over what can still be read of a damaged `catalog.db` and scans for the rest.
