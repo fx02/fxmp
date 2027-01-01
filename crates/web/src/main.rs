@@ -34,7 +34,8 @@ const PING_EVERY: Duration = Duration::from_secs(10);
 /// After a wrong password.
 const WRONG_WAIT: Duration = Duration::from_secs(1);
 const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-eval'; img-src 'self'; \
-                   object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+                   media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; \
+                   frame-ancestors 'self'";
 
 /// (path, type, content)
 const FILES: &[(&str, &str, &[u8])] = &[

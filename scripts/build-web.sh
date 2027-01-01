@@ -30,6 +30,7 @@ for arch in amd64 arm64; do
     install -Dm644 /src/crates/web/debian/fxmp-web.service "$d/lib/systemd/system/fxmp-web.service"
     install -Dm644 /src/crates/web/debian/default "$d/etc/default/fxmp-web"
     install -Dm644 /src/LICENSE "$d/usr/share/doc/fxmp-web/copyright"
+    install -Dm644 /src/ui/third-party-licenses.txt "$d/usr/share/doc/fxmp-web/third-party-licenses.txt"
     mkdir "$d/DEBIAN"
     install -m755 /src/crates/web/debian/{postinst,prerm,postrm} "$d/DEBIAN/"
     echo /etc/default/fxmp-web > "$d/DEBIAN/conffiles"

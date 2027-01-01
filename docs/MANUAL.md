@@ -91,6 +91,11 @@ an SMB server, or a folder on the server (its path is typed, for example
 - A phone may stop the sound when its screen locks; the Android app does not.
 - To change the password, write another one into that file and restart:
   `sudo systemctl restart fxmp-web`.
+- A server has no keychain, so the SMB passwords are stored unencrypted in
+  `/var/lib/fxmp-web/passwords.json`, which only the service and root can read. Use an
+  SMB user that may only read the music, and keep the file out of shared backups.
+- The keyboard's media keys work in the page that plays the sound, where the browser
+  supports them.
 - The connection is not encrypted, so use it in your own network. From the internet
   only behind a web server with https; then set `FXMP_WEB_LISTEN=127.0.0.1:8337` in
   `/etc/default/fxmp-web`, and turn off buffering of answers in that web server.
@@ -98,8 +103,9 @@ an SMB server, or a folder on the server (its path is typed, for example
   settings and the library, `sudo apt purge fxmp-web` deletes them. The log:
   `journalctl -u fxmp-web`.
 
-Not in the web version: the mini player, the choice of an output device, stepping
-aside for calls, slider and player styles.
+Not in the web version: the mini player, the tray icon, start at login (the service
+starts with the server), notifications, the choice of an output device, stepping aside
+for calls, slider and player styles.
 
 ## Where the app keeps its data
 

@@ -31,7 +31,8 @@ version for a Debian server.
 - **Mini player, menu bar (tray) and media keys**.
 - **Steps aside for calls**: lowers or pauses the music while the microphone
   is in use.
-- **Private**: passwords stay in the system's secure storage.
+- **Private**: passwords stay in the system's secure storage (the web version: in a file only its
+  service can read).
 
 Plays MP3, FLAC and OGG Vorbis. In English and Croatian.
 

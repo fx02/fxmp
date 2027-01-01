@@ -7,6 +7,8 @@ const RATE = 48000;
 const START = 0.15;
 const MOST = 1;
 const RETRY_MS = 1500;
+/** The server writes at least every 10 s: silent for longer, it is gone. */
+const SILENT_MS = 25000;
 /** Commands that start music: the page plays it when no other one does. */
 const PLAYS = new Set([
   "toggle_pause", "next", "previous", "play_genres", "play_album", "play_track", "playlist_jump",
@@ -17,8 +19,8 @@ document.body.classList.add("web");
 
 // Without the user and password an address may carry, which fetch() refuses.
 const HERE = location.origin + location.pathname;
-const post = (path, body) =>
-  fetch(new URL(path, HERE), { method: "POST", headers: { "X-Fxmp-Page": PAGE, "Content-Type": "application/json" }, body });
+const post = (path, body, signal) =>
+  fetch(new URL(path, HERE), { method: "POST", headers: { "X-Fxmp-Page": PAGE, "Content-Type": "application/json" }, body, signal });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function* chunks(response) {
@@ -34,7 +36,9 @@ async function* chunks(response) {
 // ---------- commands ----------
 
 async function ask(cmd, args) {
-  const response = await post(`api/${cmd}`, JSON.stringify(args ?? {}));
+  const response = await post(`api/${cmd}`, JSON.stringify(args ?? {})).catch((e) => {
+    throw texts["web.gone"] ?? String(e);
+  });
   const value = await response.json();
   if (!response.ok) throw value;
   return value;
@@ -80,12 +84,29 @@ async function listen(name, handler) {
   handlers.get(name).push(handler);
 }
 
+/** The server does not answer. */
+let gone = false;
+function setGone(now) {
+  if (gone === now) return;
+  gone = now;
+  document.body.classList.toggle("gone", gone);
+  showBar();
+}
+
 async function followEvents() {
   for (;;) {
+    const silent = new AbortController();
+    const heard = () => {
+      clearTimeout(silent.timer);
+      silent.timer = setTimeout(() => silent.abort(), SILENT_MS);
+    };
     try {
+      heard();
       const decoder = new TextDecoder();
       let rest = "";
-      for await (const chunk of chunks(await post("events"))) {
+      for await (const chunk of chunks(await post("events", undefined, silent.signal))) {
+        heard();
+        setGone(false);
         const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
         rest = lines.pop();
         for (const line of lines) {
@@ -96,7 +117,9 @@ async function followEvents() {
       }
     } catch (e) {
       console.warn("events", e);
+      setGone(true);
     }
+    clearTimeout(silent.timer);
     await wait(RETRY_MS);
   }
 }
@@ -128,6 +151,53 @@ function playHere() {
   }
   audio.resume();
   if (!playing) followSound();
+  syncMediaKeys();
+}
+
+// ---------- media keys ----------
+
+/** Browsers give the media keys to a page with a playing media element, which Web
+ *  Audio is not: this one plays silence beside it. */
+let silence = null;
+
+function makeSilence() {
+  const rate = 8000;
+  const size = rate * 10;
+  const wav = new DataView(new ArrayBuffer(44 + size));
+  const text = (at, s) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  wav.setUint32(4, 36 + size, true);
+  text(8, "WAVEfmt ");
+  wav.setUint32(16, 16, true);
+  wav.setUint16(20, 1, true);
+  wav.setUint16(22, 1, true);
+  wav.setUint32(24, rate, true);
+  wav.setUint32(28, rate, true);
+  wav.setUint16(32, 1, true);
+  wav.setUint16(34, 8, true);
+  text(36, "data");
+  wav.setUint32(40, size, true);
+  new Uint8Array(wav.buffer, 44).fill(128);
+  const element = new Audio(URL.createObjectURL(new Blob([wav.buffer], { type: "audio/wav" })));
+  element.loop = true;
+  const keys = {
+    play: () => paused && invoke("toggle_pause"),
+    pause: () => !paused && invoke("toggle_pause"),
+    nexttrack: () => invoke("next"),
+    previoustrack: () => invoke("previous"),
+  };
+  for (const [key, press] of Object.entries(keys)) {
+    navigator.mediaSession.setActionHandler(key, () => Promise.resolve(press()).catch((e) => console.warn(key, e)));
+  }
+  return element;
+}
+
+function syncMediaKeys() {
+  if (!navigator.mediaSession || !playing) return silence?.pause();
+  silence ??= makeSilence();
+  navigator.mediaSession.playbackState = paused ? "paused" : "playing";
+  if (paused) silence.pause();
+  else silence.play().catch((e) => console.warn("media keys", e));
 }
 
 async function followSound() {
@@ -152,6 +222,7 @@ async function followSound() {
     if (taken || (listener && listener !== PAGE)) playing = false;
     else await wait(RETRY_MS);
   }
+  syncMediaKeys();
 }
 
 function schedule(data) {
@@ -190,8 +261,9 @@ async function loadTexts() {
 }
 
 function showBar() {
-  bar.hidden = paused || listener === PAGE;
-  barText.textContent = texts[listener ? "web.elsewhere" : "web.nowhere"] ?? "";
+  bar.hidden = !gone && (paused || listener === PAGE);
+  barButton.hidden = gone;
+  barText.textContent = texts[gone ? "web.gone" : listener ? "web.elsewhere" : "web.nowhere"] ?? "";
   barButton.textContent = texts["web.play_here"] ?? "";
 }
 
@@ -201,8 +273,13 @@ listen("listener", ({ payload }) => {
 });
 listen("now-playing", ({ payload }) => {
   paused = !payload || payload.paused;
+  if (navigator.mediaSession) {
+    const { title, artist, album } = payload ?? {};
+    navigator.mediaSession.metadata = new MediaMetadata({ title: title ?? "", artist: artist ?? "", album: album ?? "" });
+  }
   // What was received waits with the music, instead of playing on.
   if (audio && playing) paused ? audio.suspend() : audio.resume();
+  syncMediaKeys();
   showBar();
 });
 listen("alert", ({ payload }) => window.alert(payload));

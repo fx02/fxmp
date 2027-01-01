@@ -33,6 +33,8 @@ jobs:
         run: cargo test -p fxmp-app
       - name: Swift and Kotlin interface tests
         run: cargo test -p fxmp-apple
+      - name: Web version tests
+        run: cargo test -p fxmp-web
       - name: Tests of the web view app for Windows
         run: cargo test -p fxmp
       - name: UI tests (its web UI)

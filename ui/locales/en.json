@@ -408,6 +408,7 @@
   "viz.effect_liquid": "Liquid",
   "viz.effect_galaxy": "Galaxy",
 
+  "web.gone": "The fxmp server does not answer. Trying again…",
   "web.elsewhere": "The sound plays in another window or on another device.",
   "web.nowhere": "Nothing is playing the sound now.",
   "web.play_here": "Play here"

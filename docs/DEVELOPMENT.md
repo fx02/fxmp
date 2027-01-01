@@ -112,14 +112,15 @@ only one of the two runs at a time.
    `ui/third-party-licenses.txt` (About shows it).
 3. Run the tests (below), then build from the commit to be released:
    `scripts/package-macos.sh`, `scripts/build-windows.sh`,
-   `scripts/build-windows-webview.sh`, `scripts/build-android.sh`. They keep the builder's home folder out of
+   `scripts/build-windows-webview.sh`, `scripts/build-android.sh`,
+   `scripts/build-web.sh` (needs Docker). They keep the builder's home folder out of
    the binaries (`scripts/rustc-remap.sh`).
 4. Try each build: it starts, connects, plays.
 5. Check that nothing private is in the changes: keys, passwords, addresses.
 6. Push, wait for a green CI run, take its `.msi`.
 7. Write `SHA256SUMS.txt` over all files (`shasum -a 256 *`), then publish the
    tag `v<version>` with the `.dmg`, the setup `.exe`, the `.msi`, the portable
-   zip, the `.apk` and the checksums.
+   zip, the `.apk`, both `.deb` and the checksums.
 
 ## Visualization
 

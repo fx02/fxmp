@@ -1,5 +1,7 @@
 /* The web version: what a browser has nothing to do with is left out. */
 body.web [data-desktop], body.web #btn-choose-folder { display: none !important; }
 .web-sound { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--accent-soft, #e3f1ed); }
+/* The server is gone: what it last said about the music share is old. */
+body.gone #conn-dot, body.gone #conn-text, body.gone #btn-retry { visibility: hidden; }
 .web-sound[hidden] { display: none; }
 .web-sound span { flex: 1; }
